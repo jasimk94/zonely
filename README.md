@@ -87,6 +87,16 @@ Demo domains: `alpha.example.com` (subdomain only), `beta.example.com` (mail onl
 
 The bKash base URL and credentials come from configuration only; nothing is hard-coded. Use the sandbox URL until merchant onboarding is complete.
 
+#### Testing against the bKash sandbox
+
+1. In `.env`, set `BKASH_DRIVER=bkash` and `BKASH_BASE_URL=https://tokenized.sandbox.bka.sh/v1.2.0-beta`, plus the four sandbox values `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME` and `BKASH_PASSWORD`. Run `php artisan config:clear` and `php artisan queue:restart`.
+2. Check out a paid plan, then pay on the bKash page with a sandbox wallet (e.g. `01929918378`), OTP `123456` and PIN `12121`.
+3. The success, cancel and refund flows were verified end to end against the sandbox.
+
+If the server sits behind an outbound allowlist, it needs `tokenized.sandbox.bka.sh` (API). The customer's browser also loads `sandbox.payment.bkash.com` and `tc-customer-validation.sbpgw-tc.pay.bka.sh`. In production, use the live base URL and hosts from your bKash merchant onboarding.
+
+The test suite always uses the fake driver (`phpunit.xml`), so it never calls bKash.
+
 ### Inbound mail (temporary inboxes)
 
 Your MTA / inbound processor POSTs each parsed message to:
