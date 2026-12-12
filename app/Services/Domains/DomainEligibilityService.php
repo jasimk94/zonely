@@ -99,7 +99,7 @@ class DomainEligibilityService
         $this->assertCommon($user, $domain);
 
         if (! $domain->capabilities?->subdomain_enabled) {
-            throw ServiceException::make('service_disabled', 'Subdomain service is not enabled for this domain.', 'domain', 403);
+            throw ServiceException::make('service_disabled', 'Domain service is not enabled for this domain.', 'domain', 403);
         }
         if ($domain->dns_mode !== 'cloudflare' || ! $domain->zone || ! $domain->zone->isActive()) {
             throw ServiceException::make('dns_unavailable', 'DNS automation is not active for this domain.', 'domain', 409);

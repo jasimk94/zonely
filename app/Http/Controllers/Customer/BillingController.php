@@ -69,10 +69,19 @@ class BillingController extends Controller
 
     public function placeOrder(Request $request, Plan $plan): RedirectResponse
     {
-        $data = $request->validate(['interval' => 'required|in:monthly,yearly,free', 'coupon' => 'nullable|string|max:50', 'accept_terms' => 'accepted']);
+        $data = $request->validate(['interval' => 'required|in:monthly,yearly,free', 'coupon' => 'nullable|string|max:50', 'accept_terms' => 'accepted', 'method' => 'nullable|in:bkash,wallet']);
+        if (($data['method'] ?? 'bkash') === 'wallet') {
+            $quote = $this->checkout->quote($request->user(), $plan, $data['interval'], $data['coupon'] ?? null);
+            app(\App\Services\Wallet\WalletService::class)->assertCanAfford($request->user(), $quote['total']);
+        }
         $order = $this->checkout->createOrder($request->user(), $plan, $data['interval'], $data['coupon'] ?? null);
         if ($order->status === 'paid') {
             return redirect()->route('dashboard.billing')->with('success', "You're now on the {$plan->name} plan.");
+        }
+        if (($data['method'] ?? 'bkash') === 'wallet') {
+            $this->checkout->payWithWallet($order);
+
+            return redirect()->route('dashboard.billing.order.show', $order)->with('success', "Paid from your balance. You're now on the {$plan->name} plan.");
         }
 
         return redirect()->away($this->checkout->startPayment($order));
@@ -83,6 +92,14 @@ class BillingController extends Controller
         $this->authorize('update', $order);
 
         return redirect()->away($this->checkout->startPayment($order));
+    }
+
+    public function payWithWallet(Request $request, Order $order): RedirectResponse
+    {
+        $this->authorize('update', $order);
+        $this->checkout->payWithWallet($order);
+
+        return redirect()->route('dashboard.billing.order.show', $order)->with('success', 'Paid from your balance. Your subscription is active.');
     }
 
     public function order(Request $request, Order $order): View

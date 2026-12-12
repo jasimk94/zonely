@@ -160,7 +160,7 @@ class SubdomainTest extends TestCase
     {
         $user = $this->customer('starter');
         $user->forceFill(['status' => 'suspended'])->save();
-        $this->actingAs($user)->post('/dashboard/subdomains', ['domain' => $this->domain('alpha.example.com')->public_id, 'label' => 'nope'])->assertSessionHasErrors();
+        $this->actingAs($user)->post('/dashboard/domains', ['domain' => $this->domain('alpha.example.com')->public_id, 'label' => 'nope'])->assertSessionHasErrors();
         $this->assertDatabaseMissing('subdomains', ['label' => 'nope']);
     }
 }

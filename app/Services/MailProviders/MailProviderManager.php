@@ -9,6 +9,7 @@ class MailProviderManager
 {
     public const DRIVERS = [
         'local_inbound' => LocalInboundProvider::class,
+        'local_mail' => LocalMailProvider::class,
         'http_api' => HttpApiMailProvider::class,
     ];
 

@@ -23,7 +23,7 @@ class MailTest extends TestCase
 
     private function inbound(string $recipient, array $extra = [], ?int $ts = null, ?string $secret = null)
     {
-        $profile = MailProviderProfile::where('driver', 'local_inbound')->firstOrFail();
+        $profile = MailProviderProfile::where('driver', 'local_mail')->firstOrFail();
         $body = json_encode(['recipient' => $recipient, 'from' => 'sender@example.net', 'subject' => 'Hello', 'text' => 'Code 1234', 'message_id' => uniqid()] + $extra);
         $ts ??= time();
         $sig = hash_hmac('sha256', $ts.'.'.$body, $secret ?? $profile->credentials['inbound_secret']);

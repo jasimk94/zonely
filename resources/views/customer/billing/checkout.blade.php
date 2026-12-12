@@ -39,7 +39,15 @@
         <div class="space-y-4 border-t border-slate-100 p-6">
             <label class="flex items-start gap-2 text-sm text-slate-600"><input type="checkbox" name="accept_terms" value="1" class="checkbox mt-0.5" required> I agree to the <a href="{{ route('public.legal', 'terms') }}" target="_blank">Terms</a> and <a href="{{ route('public.legal', 'acceptable-use') }}" target="_blank">Acceptable Use Policy</a>.</label>
             @error('accept_terms')<p class="error">{{ $message }}</p>@enderror
-            <button class="btn-primary w-full">{{ (float) $quote['total'] > 0 ? 'Pay with bKash' : 'Activate plan' }}</button>
+            @if ((float) $quote['total'] > 0)
+                @php $bal = app(\App\Services\Wallet\WalletService::class)->balance(auth()->user()); $canWallet = (float) $bal >= (float) $quote['total']; @endphp
+                <button name="method" value="wallet" class="btn-secondary w-full" @disabled(! $canWallet)>Pay from balance (BDT {{ number_format((float) $bal, 2) }})</button>
+                @unless ($canWallet)<p class="text-center text-xs text-slate-500">Not enough balance. <a href="{{ route('dashboard.wallet') }}">Add credit</a></p>@endunless
+                @error('balance')<p class="error">{{ $message }}</p>@enderror
+                <button name="method" value="bkash" class="btn-primary w-full">Pay with bKash</button>
+            @else
+                <button class="btn-primary w-full">Activate plan</button>
+            @endif
             @if ((float) $quote['total'] > 0)<p class="text-center text-xs text-slate-500">You'll be redirected to bKash. We never see your PIN. Your plan activates only after bKash confirms the payment.</p>@endif
         </div>
     </form>

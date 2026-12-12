@@ -31,6 +31,8 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->web(append: [ResolveBranding::class, EnsureAccountActive::class]);
         $middleware->api(append: [EnsureAccountActive::class]);
         $middleware->append(SecurityHeaders::class);
+        // Webmail has its own sign-in page.
+        $middleware->redirectGuestsTo(fn ($request) => $request->is('webmail', 'webmail/*') ? route('webmail.login') : route('login'));
         $middleware->alias(['permission' => EnsurePermission::class, 'api.entitled' => \App\Http\Middleware\EnsureApiEntitlement::class]);
         $middleware->validateCsrfTokens(except: ['payments/callback/*']);
         $middleware->trustProxies(at: '*');

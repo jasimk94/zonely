@@ -33,6 +33,15 @@ class InboundMailController extends Controller
             'attachments_count' => 'nullable|integer|min:0',
             'headers' => 'nullable|array',
             'spam_verdict' => 'nullable|string|max:20',
+            'in_reply_to' => 'nullable|string|max:500',
+            'to' => 'nullable|array|max:100',
+            'to.*' => 'string|max:254',
+            'cc' => 'nullable|array|max:100',
+            'cc.*' => 'string|max:254',
+            'attachments' => 'nullable|array|max:25',
+            'attachments.*.filename' => 'required_with:attachments|string|max:255',
+            'attachments.*.content_type' => 'nullable|string|max:120',
+            'attachments.*.content_base64' => 'required_with:attachments|string',
         ]);
         $result = $inbound->accept($profileModel, $data);
 

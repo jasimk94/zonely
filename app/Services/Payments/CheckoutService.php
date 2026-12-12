@@ -18,6 +18,7 @@ use App\Services\Subscriptions\SubscriptionService;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use App\Services\Wallet\WalletService;
 use App\Support\Money;
 
 /**
@@ -187,6 +188,43 @@ class CheckoutService
         return $this->process($payment, 'query');
     }
 
+    /**
+     * Pays a pending plan order from the wallet balance: balance check, debit, payment record,
+     * activation and invoice happen in one transaction, so a failure leaves nothing half-done.
+     */
+    public function payWithWallet(Order $order): Payment
+    {
+        return DB::transaction(function () use ($order) {
+            $order = Order::whereKey($order->id)->lockForUpdate()->first();
+            if ($order->kind === 'wallet_topup') {
+                throw ServiceException::make('order_not_payable', 'Account credit cannot be paid with account credit.', 'general', 409);
+            }
+            if ($order->status !== 'pending' || ($order->expires_at && $order->expires_at->isPast())) {
+                throw ServiceException::make('order_not_payable', 'This order can no longer be paid. Please start a new checkout.', 'general', 409);
+            }
+            $user = $order->user;
+            $payment = Payment::create([
+                'order_id' => $order->id, 'user_id' => $user->id, 'gateway' => 'wallet', 'amount' => $order->total,
+                'currency' => $order->currency, 'status' => 'initiated',
+            ]);
+            $plan = $order->plan;
+            $tx = app(WalletService::class)->debit($user, (string) $order->total, ($plan?->name ?? 'Plan').' plan ('.ucfirst((string) $order->interval).') — order '.$order->reference, 'plan', $order, 'order:'.$order->id, ['order_id' => $order->id, 'payment_id' => $payment->id]);
+            $payment->update(['status' => 'completed', 'transaction_id' => 'WAL-'.$tx->public_id, 'gateway_payment_id' => 'WAL-'.$tx->public_id, 'verified_at' => now()]);
+            $order->update(['status' => 'paid', 'paid_at' => now()]);
+            if ($order->coupon_id) {
+                Coupon::whereKey($order->coupon_id)->increment('redemptions');
+            }
+            $order->setRelation('user', $user);
+            $this->subscriptions->applyPaidOrder($order);
+            $invoice = $this->invoices->issueForOrder($order, $payment);
+            $this->audit->log('payment.completed', $payment, ['order' => $order->reference, 'gateway' => 'wallet'], $user);
+            $this->notifier->send($user, 'payment_success', ['amount' => (string) $payment->amount, 'currency' => $payment->currency, 'trx' => $payment->transaction_id]);
+            $this->notifier->send($user, 'invoice_generated', ['number' => $invoice->number, 'amount' => (string) $invoice->total, 'currency' => $invoice->currency]);
+
+            return $payment;
+        });
+    }
+
     public function refund(Payment $payment, string $amount, string $reason, User $actor): Payment
     {
         if ($payment->status !== 'completed') {
@@ -197,10 +235,16 @@ class CheckoutService
         if (Money::compare($amount, '0') <= 0 || Money::compare($amount, $remaining) > 0) {
             throw ServiceException::make('invalid_amount', "Refund must be between 0.01 and {$remaining}.", 'amount');
         }
-        try {
-            $result = $this->gateways->gateway($payment->gateway)->refund($payment, $amount, $reason);
-        } catch (ProviderException $e) {
-            throw ServiceException::make('gateway_error', $e->safeMessage, 'general', 502);
+        if ($payment->gateway === 'wallet') {
+            // Wallet payments are refunded back to the wallet balance.
+            $tx = app(WalletService::class)->credit($payment->user, $amount, 'Refund for order '.$payment->order->reference.': '.$reason, 'refund', $payment->order, null, ['order_id' => $payment->order_id, 'payment_id' => $payment->id]);
+            $result = new GatewayResult('completed', $payment->gateway_payment_id, 'WAL-'.$tx->public_id, $amount, $payment->currency);
+        } else {
+            try {
+                $result = $this->gateways->gateway($payment->gateway)->refund($payment, $amount, $reason);
+            } catch (ProviderException $e) {
+                throw ServiceException::make('gateway_error', $e->safeMessage, 'general', 502);
+            }
         }
         if ($result->status !== 'completed') {
             throw ServiceException::make('refund_failed', $result->message ?: 'The gateway declined the refund.', 'general', 502);
@@ -321,7 +365,11 @@ class CheckoutService
                     Coupon::whereKey($order->coupon_id)->increment('redemptions');
                 }
                 $order->setRelation('user', $payment->user);
-                $this->subscriptions->applyPaidOrder($order);
+                if ($order->kind === 'wallet_topup') {
+                    app(WalletService::class)->credit($payment->user, (string) $order->total, 'Account credit via '.ucfirst($payment->gateway).' (TrxID '.$result->transactionId.')', 'topup', $order, 'topup:'.$order->id, ['order_id' => $order->id, 'payment_id' => $payment->id]);
+                } else {
+                    $this->subscriptions->applyPaidOrder($order);
+                }
                 $invoice = $this->invoices->issueForOrder($order, $payment);
                 $this->notifier->send($payment->user, 'payment_success', ['amount' => (string) $payment->amount, 'currency' => $payment->currency, 'trx' => $payment->transaction_id]);
                 $this->notifier->send($payment->user, 'invoice_generated', ['number' => $invoice->number, 'amount' => (string) $invoice->total, 'currency' => $invoice->currency]);

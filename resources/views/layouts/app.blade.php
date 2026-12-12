@@ -9,22 +9,19 @@
             ['dashboard', 'Dashboard', 'M3 12l9-9 9 9M5 10v10h14V10'],
             ['dashboard.account.notifications', 'Notifications'.($unread ? " ($unread)" : ''), 'M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0'],
         ],
-        'Subdomain' => [
-            ['dashboard.subdomains', 'My subdomains', 'M4 6h16M4 12h16M4 18h7'],
-            ['dashboard.subdomains.domains', 'Parent domains', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8'],
-            ['dashboard.subdomains.create', 'Create subdomain', 'M12 4v16m8-8H4'],
+        'Domain' => [
+            ['dashboard.domains.search', 'Domain', 'M21 21l-4.3-4.3M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z'],
+            ['dashboard.domains.create', 'Create Domain', 'M12 4v16m8-8H4'],
+            ['dashboard.domains', 'My Domain', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 010 18M12 3a15 15 0 000 18'],
         ],
         'Mail' => [
-            ['dashboard.mail', 'Mail overview', 'M3 8l9 6 9-6M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
-            ['dashboard.mail.temp', 'Temporary inboxes', 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
-            ['dashboard.mail.mailboxes', 'Mailboxes', 'M20 13V7a2 2 0 00-2-2H6a2 2 0 00-2 2v6m16 0v4a2 2 0 01-2 2H6a2 2 0 01-2-2v-4m16 0h-4l-2 3h-4l-2-3H4'],
-            ['dashboard.mail.domains', 'Mail domains', 'M12 21a9 9 0 100-18 9 9 0 000 18z'],
-            ['dashboard.mail.dns', 'Mail DNS status', 'M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z'],
-        ],
-        'Domains' => [
-            ['dashboard.domains', 'My own domains', 'M13.8 10.2a4 4 0 00-5.6 0l-4 4a4 4 0 105.6 5.6l1.1-1.1m-.7-4.9a4 4 0 005.6 0l4-4a4 4 0 00-5.6-5.6l-1.1 1.1'],
+            ['dashboard.mail.create', 'Create Mail', 'M12 4v16m8-8H4'],
+            ['dashboard.mail', 'My Mail', 'M3 8l9 6 9-6M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z'],
+            ['webmail.login', 'Login to Mail', 'M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1'],
+            ['dashboard.mail.temp', 'Temporary inbox', 'M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z'],
         ],
         'Billing' => [
+            ['dashboard.wallet', 'Wallet · BDT '.number_format((float) auth()->user()->balance, 2), 'M21 12V7H5a2 2 0 010-4h14v4M3 5v14a2 2 0 002 2h16v-5M18 12a2 2 0 000 4h4v-4h-4z'],
             ['dashboard.billing', 'Subscription', 'M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z'],
             ['dashboard.billing.plans', 'Plans & pricing', 'M7 7h.01M7 3h5c.5 0 1 .2 1.4.6l7 7a2 2 0 010 2.8l-7 7a2 2 0 01-2.8 0l-7-7A2 2 0 013 12V7a4 4 0 014-4z'],
             ['dashboard.billing.payments', 'Payment history', 'M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2'],
@@ -49,7 +46,7 @@
                 @php
                     $active = request()->routeIs($route) || ($route !== 'dashboard' && ! str_ends_with($route, '.create') && request()->routeIs($route.'.*') && ! collect($items)->contains(fn ($i) => $i[0] !== $route && str_starts_with($i[0], $route.'.') && request()->routeIs($i[0].'*')));
                 @endphp
-                <a href="{{ route($route) }}" class="nav-link {{ $active ? 'active' : '' }}">
+                <a href="{{ route($route) }}" class="nav-link {{ $active ? 'active' : '' }}" @if ($route === 'webmail.login') target="_blank" rel="noopener" @endif>
                     <svg class="size-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" stroke-linejoin="round" d="{{ $icon }}"/></svg>{{ $label }}
                 </a>
             @endforeach
@@ -72,6 +69,7 @@
             </button>
             <div x-show="open" x-cloak @click.outside="open = false" class="absolute right-0 mt-2 w-52 rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
                 <a href="{{ route('dashboard.account') }}" class="block px-4 py-2 text-sm text-slate-700 no-underline hover:bg-slate-50">Profile</a>
+                <a href="{{ route('dashboard.wallet') }}" class="block px-4 py-2 text-sm text-slate-700 no-underline hover:bg-slate-50">Wallet (BDT {{ number_format((float) auth()->user()->balance, 2) }})</a>
                 <a href="{{ route('dashboard.billing') }}" class="block px-4 py-2 text-sm text-slate-700 no-underline hover:bg-slate-50">Billing</a>
                 <a href="{{ route('home') }}" class="block px-4 py-2 text-sm text-slate-700 no-underline hover:bg-slate-50">Public website</a>
                 <form method="POST" action="{{ route('logout') }}">@csrf<button class="block w-full px-4 py-2 text-left text-sm text-slate-700 hover:bg-slate-50">Log out</button></form>

@@ -3,8 +3,8 @@
 @section('content')
 <x-page-header title="Welcome back, {{ strtok(auth()->user()->name, ' ') }}" :subtitle="'Plan: '.($plan?->name ?? 'None').($subscription?->current_period_end ? ' · renews '.$subscription->current_period_end->toFormattedDateString() : '')">
     <x-slot:actions>
-        <a href="{{ route('dashboard.subdomains.create') }}" class="btn-primary">New subdomain</a>
-        <a href="{{ route('dashboard.mail.temp.create') }}" class="btn-secondary">New temp inbox</a>
+        <a href="{{ route('dashboard.domains.create') }}" class="btn-primary">Create Domain</a>
+        <a href="{{ route('dashboard.mail.create') }}" class="btn-secondary">Create Mail</a>
     </x-slot:actions>
 </x-page-header>
 
@@ -20,27 +20,27 @@
 @endif
 
 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-    <x-stat label="Subdomains" :value="($usage['subdomain.max']['used'] ?? 0).' / '.($usage['subdomain.max']['value'] ?? '∞')" :href="route('dashboard.subdomains')" />
-    <x-stat label="Active temp inboxes" :value="$tempInboxes.' / '.($usage['temp_mail.max']['value'] ?? '∞')" :href="route('dashboard.mail.temp')" />
-    <x-stat label="Mailboxes" :value="($usage['mailbox.max']['used'] ?? 0).' / '.($usage['mailbox.max']['value'] ?? '∞')" :href="route('dashboard.mail.mailboxes')" />
+    <x-stat label="Balance" :value="'BDT '.number_format((float) auth()->user()->balance, 2)" :href="route('dashboard.wallet')" />
+    <x-stat label="Domains" :value="($usage['subdomain.max']['used'] ?? 0).' / '.($usage['subdomain.max']['value'] ?? '∞')" :href="route('dashboard.domains')" />
+    <x-stat label="Email accounts" :value="($usage['mailbox.max']['used'] ?? 0).' / '.($usage['mailbox.max']['value'] ?? '∞')" :href="route('dashboard.mail')" />
     <x-stat label="Subscription" :value="$subscription ? ucfirst(str_replace('_', ' ', $subscription->status)) : 'None'" :hint="$subscription?->interval ? ucfirst($subscription->interval).' billing' : null" :href="route('dashboard.billing')" />
 </div>
 
 <div class="mt-6 grid gap-6 lg:grid-cols-2">
     <div class="card">
-        <div class="card-header"><h2 class="card-title">Recent subdomains</h2><a href="{{ route('dashboard.subdomains') }}" class="text-sm">All</a></div>
+ <div class="card-header"><h2 class="card-title">My Domain</h2><a href="{{ route('dashboard.domains') }}" class="text-sm">All</a></div>
         @forelse ($subdomains as $s)
-            <a href="{{ route('dashboard.subdomains.show', $s) }}" class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 text-sm no-underline last:border-0 hover:bg-slate-50"><span class="truncate font-mono text-slate-800">{{ $s->fqdn }}</span><x-badge :status="$s->status" /></a>
+            <a href="{{ route('dashboard.domains.show', $s) }}" class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 text-sm no-underline last:border-0 hover:bg-slate-50"><span class="truncate font-mono text-slate-800">{{ $s->fqdn }}</span><x-badge :status="$s->status" /></a>
         @empty
-            <x-empty title="No subdomains yet"><a href="{{ route('dashboard.subdomains.create') }}" class="btn-primary btn-sm">Create one</a></x-empty>
+            <x-empty title="No domains yet"><a href="{{ route('dashboard.domains.search') }}" class="btn-primary btn-sm">Find a domain</a></x-empty>
         @endforelse
     </div>
     <div class="card">
-        <div class="card-header"><h2 class="card-title">Recent mailboxes</h2><a href="{{ route('dashboard.mail.mailboxes') }}" class="text-sm">All</a></div>
+        <div class="card-header"><h2 class="card-title">My Mail</h2><a href="{{ route('dashboard.mail') }}" class="text-sm">All</a></div>
         @forelse ($mailboxes as $m)
-            <a href="{{ route('dashboard.mail.mailboxes.show', $m) }}" class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 text-sm no-underline last:border-0 hover:bg-slate-50"><span class="truncate font-mono text-slate-800">{{ $m->address }}</span><x-badge :status="$m->status" /></a>
+            <a href="{{ route('dashboard.mail.show', $m) }}" class="flex items-center justify-between gap-3 border-b border-slate-100 px-5 py-3 text-sm no-underline last:border-0 hover:bg-slate-50"><span class="truncate font-mono text-slate-800">{{ $m->address }}</span><x-badge :status="$m->status" /></a>
         @empty
-            <x-empty title="No mailboxes yet" text="Mailboxes depend on your plan and on domains with mailbox service enabled." />
+            <x-empty title="No email accounts yet"><a href="{{ route('dashboard.mail.create') }}" class="btn-primary btn-sm">Create Mail</a></x-empty>
         @endforelse
     </div>
     <div class="card">
@@ -55,7 +55,7 @@
         <div class="card-header"><h2 class="card-title">Recent activity</h2></div>
         <ul class="divide-y divide-slate-100">
             @forelse ($activity as $a)
-                <li class="flex justify-between gap-3 px-5 py-3 text-sm"><span class="text-slate-700">{{ \Illuminate\Support\Str::of($a->action)->replace(['.', '_'], ' ')->ucfirst() }}</span><span class="shrink-0 text-xs text-slate-500">{{ $a->created_at->diffForHumans() }}</span></li>
+                <li class="flex justify-between gap-3 px-5 py-3 text-sm"><span class="text-slate-700">{{ \Illuminate\Support\Str::of($a->action)->replace(['subdomain', '.', '_'], ['domain', ' ', ' '])->ucfirst() }}</span><span class="shrink-0 text-xs text-slate-500">{{ $a->created_at->diffForHumans() }}</span></li>
             @empty
                 <li class="px-5 py-6 text-sm text-slate-500">No activity yet.</li>
             @endforelse

@@ -44,12 +44,18 @@ class User extends Authenticatable implements MustVerifyEmail
             'last_login_at' => 'datetime',
             'suspended_at' => 'datetime',
             'deletion_requested_at' => 'datetime',
+            'balance' => 'decimal:2',
         ];
     }
 
     public function tenant(): BelongsTo
     {
         return $this->belongsTo(Tenant::class);
+    }
+
+    public function walletTransactions(): HasMany
+    {
+        return $this->hasMany(WalletTransaction::class);
     }
 
     public function subscriptions(): HasMany

@@ -49,3 +49,14 @@ Schedule::command('mail:check-dns')->daily();
 Schedule::command('mail:sync-usage')->dailyAt('02:30');
 Schedule::command('queue:prune-failed --hours=720')->daily();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
+
+Artisan::command('domains:expirations', function (\App\Services\Subdomains\DomainLifecycleService $service) {
+    $this->info(json_encode($service->processExpirations()));
+})->purpose('Send domain expiry reminders, auto-renew from balance, expire unpaid domains (nothing is deleted)');
+
+Artisan::command('mail:expirations', function (MailboxService $service) {
+    $this->info(json_encode($service->processExpirations()));
+})->purpose('Send email-account expiry reminders, auto-renew from balance, suspend unpaid accounts (mail is kept)');
+
+Schedule::command('domains:expirations')->hourly()->withoutOverlapping();
+Schedule::command('mail:expirations')->hourly()->withoutOverlapping();

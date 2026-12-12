@@ -55,6 +55,13 @@ class ProvisionSubdomainDns implements ShouldBeUnique, ShouldQueue
             return;
         }
 
+        if ($subdomain->nameserver_mode === 'custom') {
+            // Delegated to the customer's own nameservers: publish NS records instead of the main record.
+            ApplySubdomainNameservers::dispatchSync($subdomain->id);
+
+            return;
+        }
+
         $provider = $factory->forZone($zone);
         $record = new DnsRecordData($subdomain->record_type, $subdomain->fqdn, $subdomain->target, $subdomain->ttl, $subdomain->proxied, null, null, 'subdomain:'.$subdomain->public_id);
         $subdomain->increment('provision_attempts');
@@ -107,6 +114,16 @@ class ProvisionSubdomainDns implements ShouldBeUnique, ShouldQueue
                 'proxied' => $result->proxied, 'status' => 'active', 'created_by' => $subdomain->user_id,
             ]
         );
+
+        // Restore the customer's own records that were withdrawn while the domain was suspended or expired.
+        DnsRecord::where('subdomain_id', $subdomain->id)->where('purpose', 'custom')->where('status', 'suspended')->each(function (DnsRecord $r) use ($provider, $zone) {
+            try {
+                $created = $provider->createRecord($zone->zone_id, new DnsRecordData($r->type, $r->name, $r->content, $r->ttl ?: 1, false, $r->priority, null, 'customer:'.$r->subdomain?->public_id));
+                $r->update(['provider_record_id' => $created->id, 'status' => 'active']);
+            } catch (ProviderException) {
+                // left suspended; the customer can re-add it
+            }
+        });
 
         $audit->log('subdomain.dns_provisioned', $subdomain, ['record_id' => $result->id, 'zone' => $zone->zone_id], $subdomain->user);
         if ($isFirstProvision) {

@@ -83,7 +83,7 @@ class MailProviderController extends Controller
         if (! empty($data['inbound_secret'])) {
             $credentials['inbound_secret'] = $data['inbound_secret'];
         }
-        if ($data['driver'] === 'local_inbound' && empty($credentials['inbound_secret'])) {
+        if (in_array($data['driver'], ['local_inbound', 'local_mail'], true) && empty($credentials['inbound_secret'])) {
             $credentials['inbound_secret'] = Str::random(48);
         }
         $records = collect($data['records'] ?? [])->filter(fn ($r) => ! empty($r['type']) && isset($r['content']) && $r['content'] !== '')

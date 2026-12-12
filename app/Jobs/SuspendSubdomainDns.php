@@ -25,14 +25,25 @@ class SuspendSubdomainDns implements ShouldQueue
     public function handle(DnsProviderFactory $factory): void
     {
         $subdomain = Subdomain::with('domain.zone.connection')->find($this->subdomainId);
-        if (! $subdomain || $subdomain->status !== 'suspended' || ! $subdomain->cloudflare_record_id) {
+        if (! $subdomain || ! in_array($subdomain->status, ['suspended', 'expired'], true)) {
             return;
         }
         $zone = $subdomain->domain->zone;
         if ($zone) {
-            $factory->forZone($zone)->deleteRecord($zone->zone_id, $subdomain->cloudflare_record_id);
+            $provider = $factory->forZone($zone);
+            $ids = array_filter(array_merge([$subdomain->cloudflare_record_id], $subdomain->ns_record_ids ?? []));
+            foreach ($ids as $id) {
+                $provider->deleteRecord($zone->zone_id, $id);
+            }
+            // The customer's extra records are withdrawn too (and restored on resume/renewal).
+            DnsRecord::where('subdomain_id', $subdomain->id)->where('purpose', 'custom')->where('status', 'active')->each(function (DnsRecord $r) use ($provider, $zone) {
+                if ($r->provider_record_id) {
+                    $provider->deleteRecord($zone->zone_id, $r->provider_record_id);
+                }
+                $r->update(['status' => 'suspended', 'provider_record_id' => null]);
+            });
         }
-        DnsRecord::where('subdomain_id', $subdomain->id)->update(['status' => 'deleted']);
-        $subdomain->update(['cloudflare_record_id' => null]);
+        DnsRecord::where('subdomain_id', $subdomain->id)->where('purpose', 'subdomain')->update(['status' => 'deleted']);
+        $subdomain->update(['cloudflare_record_id' => null, 'ns_record_ids' => null]);
     }
 }

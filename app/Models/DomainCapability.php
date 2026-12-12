@@ -11,7 +11,7 @@ class DomainCapability extends Model
 
     protected $fillable = [
         'domain_id', 'subdomain_enabled', 'mail_enabled', 'temp_mail_enabled', 'mailbox_enabled', 'forwarding_enabled',
-        'subdomain_off_policy', 'mail_off_policy',
+        'subdomain_off_policy', 'mail_off_policy', 'domain_price_yearly', 'mailbox_price_yearly',
     ];
 
     protected $attributes = [
@@ -32,6 +32,8 @@ class DomainCapability extends Model
             'temp_mail_enabled' => 'boolean',
             'mailbox_enabled' => 'boolean',
             'forwarding_enabled' => 'boolean',
+            'domain_price_yearly' => 'decimal:2',
+            'mailbox_price_yearly' => 'decimal:2',
         ];
     }
 

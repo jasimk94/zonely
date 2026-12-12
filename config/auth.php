@@ -42,6 +42,12 @@ return [
             'driver' => 'session',
             'provider' => 'users',
         ],
+
+        // Webmail sessions: a mailbox signs in with its own address + password (separate from the account login).
+        'webmail' => [
+            'driver' => 'session',
+            'provider' => 'mailboxes',
+        ],
     ],
 
     /*
@@ -65,6 +71,11 @@ return [
         'users' => [
             'driver' => 'eloquent',
             'model' => env('AUTH_MODEL', User::class),
+        ],
+
+        'mailboxes' => [
+            'driver' => 'eloquent',
+            'model' => App\Models\Mailbox::class,
         ],
 
         // 'users' => [

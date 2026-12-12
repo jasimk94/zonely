@@ -39,6 +39,9 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Admin SMTP server (Admin → Settings → SMTP) becomes the default mailer when enabled.
+        \App\Services\Mail\SmtpSettings::apply();
+
         // Admin-managed temporary mail policy overrides config defaults.
         rescue(function () {
             if ($policy = \App\Models\Setting::get('temp_mail_policy')) {

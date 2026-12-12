@@ -50,6 +50,12 @@ final class Money
     }
 
     /** -1, 0 or 1. */
+    /** Multiplies an amount by a whole number (quantities, years). */
+    public static function mul(string $amount, int $times): string
+    {
+        return self::fromCents(self::toCents($amount) * $times);
+    }
+
     public static function compare(string|int|float $a, string|int|float $b): int
     {
         return self::toCents($a) <=> self::toCents($b);

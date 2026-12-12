@@ -12,6 +12,7 @@
             <label class="flex items-end gap-2 pb-2 text-sm"><input type="hidden" name="is_active" value="0"><input type="checkbox" name="is_active" value="1" class="checkbox" @checked($profile->is_active)> Active</label>
         </div>
         <p class="text-xs text-slate-500" x-show="driver === 'local_inbound'">Local inbound: receives mail posted by your MTA/inbound relay to <span class="font-mono">POST {{ url("/api/v1/inbound/mail") }}/{{ $profile->public_id ?? "{profile-id}" }}</span> with headers <span class="font-mono">X-Zonely-Timestamp</span> and <span class="font-mono">X-Zonely-Signature</span> = hex HMAC-SHA256 of <span class="font-mono">timestamp.body</span>. Supports temporary inboxes only.</p>
+        <p class="text-xs text-slate-500" x-show="driver === 'local_mail'">Built-in mail server: email accounts are stored in this application and read through the built-in webmail. Incoming mail is posted by your MTA to <span class="font-mono">POST {{ url("/api/v1/inbound/mail") }}/{{ $profile->public_id ?? "{profile-id}" }}</span> (same signed format as local inbound). Outgoing mail uses the SMTP server set under Settings → SMTP. Enter the MX/SPF/DKIM/DMARC records your mail server actually uses below.</p>
         <p class="text-xs text-slate-500" x-show="driver === 'http_api'">HTTP API: a hosted mail provider reached over HTTPS with a bearer token. Mailboxes and forwarding are created through the provider's API.</p>
         <fieldset><legend class="label">Capabilities</legend><div class="flex flex-wrap gap-6 text-sm">
             @foreach (['temp_mail' => 'Temporary inboxes', 'mailbox' => 'Mailboxes', 'forwarding' => 'Forwarding'] as $k => $l)<label class="flex items-center gap-2"><input type="checkbox" name="capabilities[]" value="{{ $k }}" class="checkbox" @checked(in_array($k, old('capabilities', $profile->capabilities ?? [])))> {{ $l }}</label>@endforeach
@@ -19,7 +20,7 @@
         <div class="grid gap-4 sm:grid-cols-2">
             <div x-show="driver === 'http_api'"><x-field name="settings[base_url]" label="API base URL (https)" :value="$s['base_url'] ?? ''" /></div>
             <div x-show="driver === 'http_api'"><x-field name="api_token" label="API token" type="password" :hint="$profile->exists && ! empty($profile->credentials['api_token']) ? 'Stored. Leave empty to keep.' : null" /></div>
-            <div x-show="driver === 'local_inbound'"><x-field name="inbound_secret" label="Inbound signing secret" type="password" :hint="$profile->exists && ! empty($profile->credentials['inbound_secret']) ? 'Stored. Leave empty to keep; a random secret is generated if none.' : 'Min 24 characters. Generated if empty.'" /></div>
+            <div x-show="driver === 'local_inbound' || driver === 'local_mail'"><x-field name="inbound_secret" label="Inbound signing secret" type="password" :hint="$profile->exists && ! empty($profile->credentials['inbound_secret']) ? 'Stored. Leave empty to keep; a random secret is generated if none.' : 'Min 24 characters. Generated if empty.'" /></div>
         </div>
         <div>
             <h3 class="mb-2 text-sm font-semibold">Customer connection settings</h3>

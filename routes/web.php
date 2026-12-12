@@ -6,6 +6,7 @@ use App\Http\Controllers\FakeGatewayController;
 use App\Http\Controllers\PaymentCallbackController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\PublicTempMailController;
+use App\Http\Controllers\Webmail;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -51,29 +52,46 @@ Route::post('/fake-gateway/{id}', [FakeGatewayController::class, 'decide'])->nam
 Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')->group(function () {
     Route::get('/', [Customer\DashboardController::class, 'index']);
 
-    Route::prefix('subdomains')->name('.subdomains')->controller(Customer\SubdomainController::class)->group(function () {
+    // Domain section (names registered under platform domains). Only admins add platform domains.
+    Route::prefix('domains')->name('.domains')->controller(Customer\DomainController::class)->group(function () {
         Route::get('/', 'index');
-        Route::get('/domains', 'domains')->name('.domains');
+        Route::get('/search', 'search')->name('.search');
         Route::get('/create', 'create')->name('.create');
         Route::post('/', 'store')->middleware('throttle:dns-changes')->name('.store');
         Route::get('/{subdomain}', 'show')->name('.show');
         Route::put('/{subdomain}', 'update')->middleware('throttle:dns-changes')->name('.update');
+        Route::post('/{subdomain}/renew', 'renew')->middleware('throttle:sensitive')->name('.renew');
+        Route::post('/{subdomain}/auto-renew', 'autoRenew')->name('.auto-renew');
+        Route::post('/{subdomain}/nameservers', 'nameservers')->middleware('throttle:dns-changes')->name('.nameservers');
         Route::post('/{subdomain}/retry', 'retry')->name('.retry');
         Route::post('/{subdomain}/verify', 'verify')->name('.verify');
         Route::post('/{subdomain}/suspend', 'suspend')->name('.suspend');
         Route::post('/{subdomain}/resume', 'resume')->name('.resume');
         Route::delete('/{subdomain}', 'destroy')->name('.destroy');
         Route::post('/{subdomain}/records', 'storeRecord')->middleware('throttle:dns-changes')->name('.records.store');
+        Route::put('/{subdomain}/records/{record}', 'updateRecord')->middleware('throttle:dns-changes')->name('.records.update');
         Route::delete('/{subdomain}/records/{record}', 'destroyRecord')->middleware('throttle:dns-changes')->name('.records.destroy');
     });
 
-    Route::prefix('mail')->name('.mail')->group(function () {
-        Route::get('/', [Customer\MailController::class, 'index']);
-        Route::get('/domains', [Customer\MailController::class, 'domains'])->name('.domains');
-        Route::get('/dns', [Customer\MailController::class, 'dns'])->name('.dns');
-        Route::post('/dns/{domain}/check', [Customer\MailController::class, 'checkDns'])->name('.dns.check');
-        Route::get('/settings', [Customer\MailController::class, 'settings'])->name('.settings');
+    Route::prefix('wallet')->name('.wallet')->controller(Customer\WalletController::class)->group(function () {
+        Route::get('/', 'index');
+        Route::post('/topup', 'topup')->middleware('throttle:sensitive')->name('.topup');
+        Route::get('/transactions/{transaction}', 'show')->name('.show');
+    });
 
+    // Mail section (email accounts). "Manage Mail" / "Login to Mail" open the separate webmail.
+    Route::prefix('mail')->name('.mail')->group(function () {
+        Route::controller(Customer\MailAccountController::class)->group(function () {
+            Route::get('/', 'index');
+            Route::get('/create', 'create')->name('.create');
+            Route::post('/', 'store')->middleware('throttle:sensitive')->name('.store');
+            Route::get('/accounts/{mailbox}', 'show')->name('.show');
+            Route::get('/accounts/{mailbox}/open', 'open')->name('.open');
+            Route::post('/accounts/{mailbox}/password', 'password')->middleware('throttle:sensitive')->name('.password');
+            Route::post('/accounts/{mailbox}/renew', 'renew')->middleware('throttle:sensitive')->name('.renew');
+            Route::post('/accounts/{mailbox}/auto-renew', 'autoRenew')->name('.auto-renew');
+            Route::delete('/accounts/{mailbox}', 'destroy')->name('.destroy');
+        });
         Route::prefix('temp')->name('.temp')->controller(Customer\TempInboxController::class)->group(function () {
             Route::get('/', 'index');
             Route::get('/create', 'create')->name('.create');
@@ -85,28 +103,6 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')-
             Route::post('/{inbox}/extend', 'extend')->name('.extend');
             Route::delete('/{inbox}', 'destroy')->name('.destroy');
         });
-
-        Route::prefix('mailboxes')->name('.mailboxes')->controller(Customer\MailboxController::class)->group(function () {
-            Route::get('/', 'index');
-            Route::get('/create', 'create')->name('.create');
-            Route::post('/', 'store')->middleware('throttle:sensitive')->name('.store');
-            Route::get('/{mailbox}', 'show')->name('.show');
-            Route::post('/{mailbox}/password', 'resetPassword')->middleware('throttle:sensitive')->name('.password');
-            Route::post('/{mailbox}/suspend', 'suspend')->name('.suspend');
-            Route::post('/{mailbox}/resume', 'resume')->name('.resume');
-            Route::post('/{mailbox}/sync', 'sync')->name('.sync');
-            Route::delete('/{mailbox}', 'destroy')->name('.destroy');
-        });
-    });
-
-    Route::prefix('domains')->name('.domains')->controller(Customer\CustomerDomainController::class)->group(function () {
-        Route::get('/', 'index');
-        Route::post('/', 'store')->middleware('throttle:sensitive')->name('.store');
-        Route::get('/{domain}', 'show')->name('.show');
-        Route::post('/{domain}/verify', 'verify')->middleware('throttle:sensitive')->name('.verify');
-        Route::post('/{domain}/regenerate', 'regenerate')->name('.regenerate');
-        Route::delete('/{domain}', 'destroy')->name('.destroy');
-        Route::post('/cloudflare', 'connectCloudflare')->middleware('throttle:sensitive')->name('.cloudflare');
     });
 
     Route::prefix('billing')->name('.billing')->controller(Customer\BillingController::class)->group(function () {
@@ -115,6 +111,7 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')-
         Route::get('/checkout/{plan}', 'checkout')->name('.checkout');
         Route::post('/checkout/{plan}', 'placeOrder')->middleware('throttle:sensitive')->name('.order');
         Route::post('/orders/{order}/pay', 'pay')->middleware('throttle:sensitive')->name('.pay');
+        Route::post('/orders/{order}/pay-wallet', 'payWithWallet')->middleware('throttle:sensitive')->name('.pay-wallet');
         Route::get('/orders/{order}', 'order')->name('.order.show');
         Route::post('/subscription/cancel', 'cancel')->name('.cancel');
         Route::post('/subscription/resume', 'resume')->name('.resume');
@@ -145,6 +142,38 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')-
         Route::get('/{ticket}', 'show')->name('.show');
         Route::post('/{ticket}/reply', 'reply')->middleware('throttle:public-forms')->name('.reply');
         Route::post('/{ticket}/close', 'close')->name('.close');
+    });
+});
+
+/*
+|--------------------------------------------------------------------------
+| Webmail — separate, dedicated mail app with its own sign-in (guard: webmail)
+|--------------------------------------------------------------------------
+*/
+Route::prefix('webmail')->name('webmail')->group(function () {
+    Route::get('/login', [Webmail\WebmailAuthController::class, 'show'])->name('.login');
+    Route::post('/login', [Webmail\WebmailAuthController::class, 'login'])->middleware('throttle:login')->name('.login.attempt');
+    Route::post('/logout', [Webmail\WebmailAuthController::class, 'logout'])->name('.logout');
+    Route::get('/sso/{mailbox}', [Webmail\WebmailAuthController::class, 'sso'])->middleware(['auth', 'signed'])->name('.sso');
+
+    Route::middleware('auth:webmail')->controller(Webmail\WebmailController::class)->group(function () {
+        Route::get('/', 'home');
+        Route::get('/folder/{folder}', 'folder')->name('.folder');
+        Route::get('/label/{label}', 'label')->name('.label');
+        Route::get('/message/{message}', 'show')->name('.show');
+        Route::get('/message/{message}/body', 'body')->name('.body');
+        Route::post('/message/{message}/star', 'star')->name('.star');
+        Route::get('/compose', 'compose')->name('.compose');
+        Route::post('/send', 'send')->middleware('throttle:30,1')->name('.send');
+        Route::post('/actions', 'actions')->name('.actions');
+        Route::post('/empty/{folder}', 'empty')->whereIn('folder', ['trash', 'spam'])->name('.empty');
+        Route::get('/attachments/{attachment}', 'attachment')->name('.attachment');
+        Route::post('/labels', 'storeLabel')->name('.labels.store');
+        Route::delete('/labels/{label}', 'destroyLabel')->name('.labels.destroy');
+        Route::get('/settings', 'settings')->name('.settings');
+        Route::put('/settings', 'updateSettings')->name('.settings.update');
+        Route::put('/settings/password', 'updatePassword')->middleware('throttle:sensitive')->name('.settings.password');
+        Route::get('/poll', 'poll')->middleware('throttle:60,1')->name('.poll');
     });
 });
 

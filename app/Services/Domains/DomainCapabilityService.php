@@ -54,7 +54,7 @@ class DomainCapabilityService
         $subPolicy = $options['subdomain_off_policy'] ?? null;
         $mailPolicy = $options['mail_off_policy'] ?? null;
         if ($subPolicy !== null && ! in_array($subPolicy, self::SUBDOMAIN_POLICIES, true)) {
-            throw ServiceException::make('invalid_policy', 'Invalid subdomain retention policy.', 'subdomain_off_policy');
+            throw ServiceException::make('invalid_policy', 'Invalid domain retention policy.', 'subdomain_off_policy');
         }
         if ($mailPolicy !== null && ! in_array($mailPolicy, self::MAIL_POLICIES, true)) {
             throw ServiceException::make('invalid_policy', 'Invalid mail retention policy. Mail migration must be done manually with the provider.', 'mail_off_policy');
@@ -63,7 +63,7 @@ class DomainCapabilityService
         if ($subPolicy === 'migrate') {
             $migrateTo = Domain::with('capabilities')->find($options['migrate_to_domain_id'] ?? 0);
             if (! $migrateTo || $migrateTo->id === $domain->id || ! $migrateTo->subdomainEnabled() || ! $migrateTo->zone) {
-                throw ServiceException::make('invalid_migration_target', 'Choose an active, subdomain-enabled target domain for migration.', 'migrate_to_domain_id');
+                throw ServiceException::make('invalid_migration_target', 'Choose an active, domain-service-enabled target domain for migration.', 'migrate_to_domain_id');
             }
         }
 

@@ -41,14 +41,14 @@ class SubdomainDnsService
             $name = $label.'.'.$subdomain->fqdn;
         }
         if ($type === 'CNAME' && $name === $subdomain->fqdn) {
-            throw ServiceException::make('invalid_name', 'The subdomain itself already has its routing record. Use a host label such as www.', 'name');
+            throw ServiceException::make('invalid_name', 'The domain itself already has its main record. Use a host label such as www.', 'name');
         }
         if ($type === 'MX' && empty($data['confirm_critical'])) {
             throw ServiceException::make('confirm_required', 'MX records change where email for this name is delivered. Tick the confirmation box to continue.', 'confirm_critical');
         }
         $content = $this->targets->validate($type, $data['content'], $name);
         if (DnsRecord::where('subdomain_id', $subdomain->id)->where('status', '!=', 'deleted')->count() >= 50) {
-            throw ServiceException::make('quota_exceeded', 'A subdomain can have at most 50 DNS records.', 'general', 403);
+            throw ServiceException::make('quota_exceeded', 'A domain can have at most 50 DNS records.', 'general', 403);
         }
 
         $zone = $subdomain->domain->zone;
@@ -66,6 +66,32 @@ class SubdomainDnsService
         $this->audit->log('dns.record_created', $subdomain, ['type' => $type, 'name' => $name, 'content' => $content], $user);
 
         return $row;
+    }
+
+    /** Edit a record's content/TTL/priority in place (type and name stay the same). */
+    public function update(User $user, Subdomain $subdomain, DnsRecord $record, array $data): DnsRecord
+    {
+        $this->assertAllowed($user, $subdomain);
+        if ($record->subdomain_id !== $subdomain->id || $record->purpose !== 'custom' || $record->status !== 'active') {
+            throw ServiceException::make('not_editable', 'This record cannot be edited.', 'general', 409);
+        }
+        if ($record->is_critical && empty($data['confirm_critical'])) {
+            throw ServiceException::make('confirm_required', 'This record affects email delivery. Tick the confirmation box to continue.', 'confirm_critical');
+        }
+        $content = $this->targets->validate($record->type, (string) ($data['content'] ?? ''), $record->name);
+        $ttl = (int) ($data['ttl'] ?? $record->ttl ?? 1);
+        $priority = $record->type === 'MX' ? (int) ($data['priority'] ?? $record->priority ?? 10) : null;
+        $zone = $subdomain->domain->zone;
+        try {
+            $updated = $this->factory->forZone($zone)->updateRecord($zone->zone_id, $record->provider_record_id, new DnsRecordData($record->type, $record->name, $content, $ttl, false, $priority, $record->provider_record_id, 'customer:'.$subdomain->public_id));
+        } catch (ProviderException $e) {
+            throw ServiceException::make('dns_provider_error', $e->safeMessage, 'general', 502);
+        }
+        $before = $record->only(['content', 'ttl', 'priority']);
+        $record->update(['content' => $content, 'ttl' => $updated->ttl, 'priority' => $priority]);
+        $this->audit->log('dns.record_updated', $subdomain, ['name' => $record->name, 'before' => $before, 'after' => ['content' => $content, 'ttl' => $ttl, 'priority' => $priority]], $user);
+
+        return $record;
     }
 
     public function remove(User $user, Subdomain $subdomain, DnsRecord $record, bool $confirmed): void
@@ -92,10 +118,13 @@ class SubdomainDnsService
             throw ServiceException::make('plan_not_permitted', 'Your plan does not include DNS record management.', 'general', 403);
         }
         if ($subdomain->status !== 'active') {
-            throw ServiceException::make('not_active', 'DNS records can only be managed on active subdomains.', 'general', 409);
+            throw ServiceException::make('not_active', 'DNS records can only be managed on active domains.', 'general', 409);
+        }
+        if ($subdomain->nameserver_mode === 'custom') {
+            throw ServiceException::make('custom_nameservers', 'This domain uses custom nameservers, so its DNS is managed at those nameservers. Switch back to platform DNS to manage records here.', 'general', 409);
         }
         if (! $subdomain->domain->subdomainEnabled() && ! $user->isStaff()) {
-            throw ServiceException::make('service_disabled', 'Subdomain service is disabled for this domain; records are read-only.', 'general', 403);
+            throw ServiceException::make('service_disabled', 'Domain service is disabled for this domain; records are read-only.', 'general', 403);
         }
     }
 }

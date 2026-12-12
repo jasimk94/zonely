@@ -7,7 +7,7 @@
         <div class="card">
             <dl class="grid gap-4 p-6 text-sm sm:grid-cols-2">
                 <div><dt class="text-slate-500">Customer</dt><dd><a href="{{ route('admin.customers.show', $payment->user) }}">{{ $payment->user->email }}</a></dd></div>
-                <div><dt class="text-slate-500">Plan</dt><dd>{{ $payment->order->plan->name }} · {{ $payment->order->interval }}</dd></div>
+                <div><dt class="text-slate-500">Plan</dt><dd>{{ $payment->order->title() }}</dd></div>
                 <div><dt class="text-slate-500">Amount</dt><dd>{{ $payment->currency }} {{ number_format((float) $payment->amount, 2) }} (order total {{ number_format((float) $payment->order->total, 2) }})</dd></div>
                 <div><dt class="text-slate-500">Refunded</dt><dd>{{ number_format((float) $payment->refunded_amount, 2) }}</dd></div>
                 <div><dt class="text-slate-500">Gateway payment ID</dt><dd class="font-mono text-xs">{{ $payment->gateway_payment_id ?? '—' }}</dd></div>

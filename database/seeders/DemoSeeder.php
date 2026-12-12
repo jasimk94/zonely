@@ -44,6 +44,14 @@ class DemoSeeder extends Seeder
             'dns_records' => [['type' => 'MX', 'name' => '@', 'content' => 'inbound.mail-provider.example', 'priority' => 10, 'purpose' => 'mail_mx']],
         ]);
 
+        // Built-in mail server: email accounts + webmail hosted by this application.
+        $builtin = MailProviderProfile::firstOrCreate(['name' => 'Built-in mail server'], [
+            'driver' => 'local_mail', 'capabilities' => ['mailbox', 'forwarding', 'temp_mail'], 'is_active' => true,
+            'credentials' => ['inbound_secret' => 'local-mail-inbound-secret-change-me-0123456789'],
+            // Placeholder for development only — replace with the MX host of your real mail server.
+            'dns_records' => [['type' => 'MX', 'name' => '@', 'content' => 'mx.mail-server.example', 'priority' => 10, 'purpose' => 'mail_mx']],
+        ]);
+
         $domains = app(DomainService::class);
         $caps = app(DomainCapabilityService::class);
         $mail = app(MailDomainService::class);
@@ -64,9 +72,9 @@ class DemoSeeder extends Seeder
                 'subdomain_record_type' => 'CNAME', 'subdomain_default_target' => 'edge.zonely-hosting.net', 'subdomain_ttl' => 1,
                 'customer_creation_enabled' => true, 'max_subdomains' => 1000,
             ], $admin);
-            $caps->update($domain, ['subdomain_enabled' => $sub, 'mail_enabled' => $mailOn, 'temp_mail_enabled' => $mailOn], [], $admin);
+            $caps->update($domain, ['subdomain_enabled' => $sub, 'mail_enabled' => $mailOn, 'temp_mail_enabled' => $mailOn, 'mailbox_enabled' => $mailOn, 'forwarding_enabled' => $mailOn], [], $admin);
             if ($mailOn) {
-                $mail->configure($domain, $profile, $admin);
+                $mail->configure($domain, $builtin, $admin);
             }
         }
     }

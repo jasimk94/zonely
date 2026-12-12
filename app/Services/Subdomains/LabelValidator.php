@@ -17,7 +17,7 @@ class LabelValidator
         $label = $this->normalizer->label($input);
 
         if (strlen($label) < 1 || strlen($label) > 63) {
-            throw ServiceException::make('invalid_label', 'Subdomain labels must be 1 to 63 characters.', 'label');
+            throw ServiceException::make('invalid_label', 'Domain labels must be 1 to 63 characters.', 'label');
         }
         if (! $this->normalizer->isValidLabel($label)) {
             throw ServiceException::make('invalid_label', 'Use letters, numbers and hyphens only; labels cannot start or end with a hyphen.', 'label');

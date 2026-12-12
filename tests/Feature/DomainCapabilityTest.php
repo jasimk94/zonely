@@ -44,7 +44,7 @@ class DomainCapabilityTest extends TestCase
     {
         $user = $this->customer('starter');
 
-        $this->actingAs($user)->get('/dashboard/subdomains/create')
+        $this->actingAs($user)->get('/dashboard/domains/create')
             ->assertOk()->assertSee('alpha.example.com')->assertSee('gamma.example.com')
             ->assertDontSee('beta.example.com')->assertDontSee('old.example.com');
 
@@ -63,7 +63,7 @@ class DomainCapabilityTest extends TestCase
     {
         $user = $this->customer('starter');
 
-        $this->actingAs($user)->post('/dashboard/subdomains', ['domain' => $this->domain('beta.example.com')->public_id, 'label' => 'sneaky'])
+        $this->actingAs($user)->post('/dashboard/domains', ['domain' => $this->domain('beta.example.com')->public_id, 'label' => 'sneaky'])
             ->assertSessionHasErrors();
         $this->assertDatabaseMissing('subdomains', ['fqdn' => 'sneaky.beta.example.com']);
 

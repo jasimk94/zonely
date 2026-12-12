@@ -31,7 +31,7 @@ class MailboxService
     /**
      * @return array{0: Mailbox, 1: ?string} the mailbox and the one-time password (mailboxes only)
      */
-    public function create(User $user, Domain $domain, string $localPart, string $type = 'mailbox', ?string $forwardTo = null): array
+    public function create(User $user, Domain $domain, string $localPart, string $type = 'mailbox', ?string $forwardTo = null, ?string $password = null, int $years = 1, ?string $displayName = null): array
     {
         if (! in_array($type, ['mailbox', 'forwarding'], true)) {
             throw ServiceException::make('invalid_product', 'Choose mailbox or forwarding.', 'type');
@@ -47,9 +47,12 @@ class MailboxService
             throw ServiceException::make('invalid_forward_to', 'An address cannot forward to itself.', 'forward_to');
         }
 
-        $password = $type === 'mailbox' ? $this->generatePassword() : null;
+        if ($years < 1 || $years > 5) {
+            throw ServiceException::make('invalid_term', 'Choose a period between 1 and 5 years.', 'years');
+        }
+        $password = $type === 'mailbox' ? ($password ?: $this->generatePassword()) : null;
 
-        $mailbox = DB::transaction(function () use ($user, $domain, $localPart, $address, $type, $forwardTo) {
+        $mailbox = DB::transaction(function () use ($user, $domain, $localPart, $address, $type, $forwardTo, $years, $displayName) {
             Domain::whereKey($domain->id)->lockForUpdate()->first();
             $domain->refresh()->load(['capabilities', 'mailDomain.provider']);
             $this->eligibility->assertCanCreateMail($user, $domain, $type);
@@ -69,7 +72,16 @@ class MailboxService
                 'forward_to' => $forwardTo,
                 'quota_mb' => $type === 'mailbox' ? max($quota, 0) : 0,
                 'status' => 'pending',
+                'display_name' => $displayName ? \Illuminate\Support\Str::limit($displayName, 120, '') : null,
+                'purchased_at' => now(),
+                'expires_at' => now()->addYears($years),
+                'auto_renew' => true,
             ]);
+            $price = \App\Support\Money::mul(self::yearlyPrice($domain), $years);
+            if (\App\Support\Money::compare($price, '0') > 0) {
+                app(\App\Services\Wallet\WalletService::class)->debit($user, $price, "Email account: {$address} ({$years} ".\Illuminate\Support\Str::plural('year', $years).')', 'mail_create', $mailbox, 'mail_create:'.$mailbox->id);
+            }
+            $mailbox->update(['price_paid' => $price]);
             $this->audit->log('mailbox.created', $mailbox, ['address' => $address, 'type' => $type], $user);
 
             return $mailbox;
@@ -117,6 +129,89 @@ class MailboxService
         $mailbox->update(['status' => 'deleting']);
         $this->audit->log('mailbox.delete_requested', $mailbox, ['address' => $mailbox->address], $actor);
         MailboxProviderAction::dispatch($mailbox->id, 'delete');
+    }
+
+    public static function yearlyPrice(Domain $domain): string
+    {
+        return \App\Support\Money::normalize((string) ($domain->capabilities?->mailbox_price_yearly ?? '0'));
+    }
+
+    /** Owner-chosen password (dashboard or webmail settings). */
+    public function setPassword(?User $actor, Mailbox $mailbox, string $password): void
+    {
+        if ($mailbox->type !== 'mailbox' || ! in_array($mailbox->status, ['active', 'read_only'], true)) {
+            throw ServiceException::make('not_resettable', 'The password can only be changed on an active email account.', 'general', 409);
+        }
+        MailboxProviderAction::dispatchSync($mailbox->id, 'reset_password', $password);
+        $this->audit->log('mailbox.password_changed', $mailbox, [], $actor);
+    }
+
+    public function renew(User $actor, Mailbox $mailbox, int $years, ?string $idempotencyKey = null): Mailbox
+    {
+        if ($years < 1 || $years > 5) {
+            throw ServiceException::make('invalid_term', 'Choose a renewal period between 1 and 5 years.', 'years');
+        }
+        if (in_array($mailbox->status, ['deleting', 'failed', 'pending'], true)) {
+            throw ServiceException::make('not_renewable', 'This email account cannot be renewed in its current state.', 'general', 409);
+        }
+        $domain = $mailbox->mailDomain->domain()->with('capabilities')->first();
+        if (! $actor->isStaff() && ! $domain->mailEnabled()) {
+            throw ServiceException::make('service_disabled', 'Mail service is disabled for this domain, so it cannot be renewed right now.', 'general', 403);
+        }
+
+        return DB::transaction(function () use ($actor, $mailbox, $years, $domain, $idempotencyKey) {
+            $mailbox = Mailbox::whereKey($mailbox->id)->lockForUpdate()->first();
+            $base = $mailbox->expires_at && $mailbox->expires_at->isFuture() ? $mailbox->expires_at->copy() : now();
+            $newExpiry = $base->addYears($years);
+            if ($newExpiry->gt(now()->addYears(10))) {
+                throw ServiceException::make('term_too_long', 'An email account can be renewed up to 10 years ahead.', 'years');
+            }
+            $price = \App\Support\Money::mul(self::yearlyPrice($domain), $years);
+            if (\App\Support\Money::compare($price, '0') > 0) {
+                app(\App\Services\Wallet\WalletService::class)->debit($mailbox->user, $price, "Email account renewal: {$mailbox->address} ({$years} ".\Illuminate\Support\Str::plural('year', $years).')', 'mail_renew', $mailbox,
+                    $idempotencyKey ? 'mail_renew:'.$mailbox->id.':'.hash('sha256', $idempotencyKey) : null);
+            }
+            $mailbox->update(['expires_at' => $newExpiry] + ($mailbox->status === 'expired' ? ['status' => 'active', 'last_error' => null] : []));
+            $this->audit->log('mailbox.renewed', $mailbox, ['years' => $years, 'price' => $price, 'expires_at' => $newExpiry->toDateString()], $actor);
+
+            return $mailbox;
+        });
+    }
+
+    /** Scheduled daily: reminders, auto-renew from the wallet, expiry (mail kept, delivery and sign-in stop). */
+    public function processExpirations(): array
+    {
+        $counts = ['reminded' => 0, 'auto_renewed' => 0, 'expired' => 0];
+        $notifier = app(\App\Services\Notifications\Notifier::class);
+        Mailbox::with('user')->where('status', 'active')->whereNotNull('expires_at')->whereBetween('expires_at', [now(), now()->addDays(14)])
+            ->each(function (Mailbox $m) use (&$counts, $notifier) {
+                foreach ([14, 7, 1] as $days) {
+                    if ($m->expires_at->lte(now()->addDays($days)) && \Illuminate\Support\Facades\Cache::add("mail-reminder:{$m->id}:{$days}:".$m->expires_at->toDateString(), 1, now()->addDays(20))) {
+                        $notifier->send($m->user, 'mailbox_expiring', ['address' => $m->address, 'expires_at' => $m->expires_at->toDateString()]);
+                        $counts['reminded']++;
+                        break;
+                    }
+                }
+            });
+        Mailbox::with('user', 'mailDomain.domain.capabilities')->where('status', 'active')->whereNotNull('expires_at')->where('expires_at', '<=', now())
+            ->each(function (Mailbox $m) use (&$counts, $notifier) {
+                if ($m->auto_renew) {
+                    try {
+                        $this->renew($m->user, $m, 1, 'auto:'.$m->expires_at->toDateString());
+                        $counts['auto_renewed']++;
+
+                        return;
+                    } catch (ServiceException) {
+                        // insufficient balance etc. -> expire
+                    }
+                }
+                $m->update(['status' => 'expired', 'last_error' => 'Expired on '.$m->expires_at->toDateString().'. Renew to restore it.']);
+                $this->audit->log('mailbox.expired', $m);
+                $notifier->send($m->user, 'mailbox_expired', ['address' => $m->address]);
+                $counts['expired']++;
+            });
+
+        return $counts;
     }
 
     /** Returns the new one-time password. */

@@ -7,7 +7,7 @@
 
 @foreach ($pendingOrders as $o)
     <div class="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">
-        <span>Order {{ $o->reference }} for {{ $o->plan->name }} ({{ $o->currency }} {{ number_format((float) $o->total, 2) }}) is awaiting payment.</span>
+        <span>Order {{ $o->reference }} for {{ $o->title() }} ({{ $o->currency }} {{ number_format((float) $o->total, 2) }}) is awaiting payment.</span>
         <form method="POST" action="{{ route('dashboard.billing.pay', $o) }}">@csrf<button class="btn-primary btn-sm">Pay with bKash</button></form>
     </div>
 @endforeach

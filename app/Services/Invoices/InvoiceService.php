@@ -43,7 +43,7 @@ class InvoiceService
                 'paid_at' => $payment ? now() : null,
             ]);
             $invoice->items()->create([
-                'description' => $order->plan->name.' plan ('.ucfirst($order->interval).')'.($order->coupon_id ? ' — coupon '.$order->price_snapshot['coupon'] : ''),
+                'description' => $order->kind === 'wallet_topup' ? 'Account credit (wallet top-up)' : $order->plan->name.' plan ('.ucfirst($order->interval).')'.($order->coupon_id ? ' — coupon '.$order->price_snapshot['coupon'] : ''),
                 'billing_interval' => $order->interval,
                 'period_start' => $sub?->current_period_start ?? now(),
                 'period_end' => $sub?->current_period_end,

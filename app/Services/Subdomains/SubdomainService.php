@@ -13,6 +13,8 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Dns\TargetValidator;
 use App\Services\Domains\DomainEligibilityService;
 use App\Services\Plans\EntitlementService;
+use App\Services\Wallet\WalletService;
+use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
 class SubdomainService
@@ -23,25 +25,29 @@ class SubdomainService
         private LabelValidator $labels,
         private TargetValidator $targets,
         private AuditLogger $audit,
+        private WalletService $wallet,
     ) {}
 
     /**
      * Create a subdomain (spec §5.1). DNS is provisioned asynchronously by a queued job.
      * Idempotent per (user, idempotency key).
      */
-    public function create(User $user, Domain $domain, string $label, ?string $recordType = null, ?string $target = null, ?string $idempotencyKey = null): Subdomain
+    public function create(User $user, Domain $domain, string $label, ?string $recordType = null, ?string $target = null, ?string $idempotencyKey = null, int $years = 1): Subdomain
     {
         $scopedKey = $idempotencyKey ? hash('sha256', $user->id.'|'.$idempotencyKey) : null;
         if ($scopedKey && ($existing = Subdomain::withTrashed()->where('idempotency_key', $scopedKey)->first())) {
             return $existing;
         }
 
+        if ($years < 1 || $years > 5) {
+            throw ServiceException::make('invalid_term', 'Choose a registration period between 1 and 5 years.', 'years');
+        }
         $label = $this->labels->validate($label, $domain);
         $fqdn = $label.'.'.$domain->name;
 
         [$type, $value, $proxied] = $this->resolveTarget($user, $domain, $recordType, $target, $fqdn);
 
-        $subdomain = DB::transaction(function () use ($user, $domain, $label, $fqdn, $type, $value, $proxied, $scopedKey) {
+        $subdomain = DB::transaction(function () use ($user, $domain, $label, $fqdn, $type, $value, $proxied, $scopedKey, $years) {
             // Serialize creation per domain so quota and uniqueness checks are race-free.
             Domain::whereKey($domain->id)->lockForUpdate()->first();
             $domain->refresh()->load(['capabilities', 'zone']);
@@ -64,7 +70,17 @@ class SubdomainService
                 'ttl' => $domain->subdomain_ttl ?: 1,
                 'status' => 'pending',
                 'idempotency_key' => $scopedKey,
+                'purchased_at' => now(),
+                'expires_at' => now()->addYears($years),
+                'auto_renew' => true,
             ]);
+
+            // Charge the wallet (if the domain is priced) in the same transaction: no charge without a domain, no domain without a charge.
+            $price = DomainLifecycleService::priceFor($domain, $years);
+            if (Money::compare($price, '0') > 0) {
+                $this->wallet->debit($user, $price, "Domain registration: {$fqdn} ({$years} ".str('year')->plural($years).')', 'domain_register', $subdomain, 'domain_register:'.$subdomain->id);
+            }
+            $subdomain->update(['price_paid' => $price]);
 
             $this->audit->log('subdomain.created', $subdomain, ['fqdn' => $fqdn, 'type' => $type, 'target' => $value], $user);
 
@@ -79,11 +95,11 @@ class SubdomainService
     public function updateTarget(User $actor, Subdomain $subdomain, ?string $recordType, string $target): Subdomain
     {
         if (! in_array($subdomain->status, ['active', 'failed'], true)) {
-            throw ServiceException::make('not_editable', 'This subdomain cannot be changed in its current state.', 'general', 409);
+            throw ServiceException::make('not_editable', 'This domain cannot be changed in its current state.', 'general', 409);
         }
         $domain = $subdomain->domain;
         if (! $domain->subdomainEnabled() && ! $actor->isStaff()) {
-            throw ServiceException::make('service_disabled', 'Subdomain service is disabled for this domain; existing subdomains are read-only.', 'general', 403);
+            throw ServiceException::make('service_disabled', 'Domain service is disabled for this domain; existing domains are read-only.', 'general', 403);
         }
         [$type, $value, $proxied] = $this->resolveTarget($subdomain->user, $domain, $recordType, $target, $subdomain->fqdn, true);
 
@@ -98,7 +114,7 @@ class SubdomainService
     public function retry(User $actor, Subdomain $subdomain): void
     {
         if ($subdomain->status !== 'failed') {
-            throw ServiceException::make('not_failed', 'Only failed subdomains can be retried.', 'general', 409);
+            throw ServiceException::make('not_failed', 'Only failed domains can be retried.', 'general', 409);
         }
         $subdomain->update(['status' => 'pending', 'last_error' => null, 'provision_attempts' => 0]);
         $this->audit->log('subdomain.retry', $subdomain, [], $actor);
@@ -128,10 +144,10 @@ class SubdomainService
     public function resume(User $actor, Subdomain $subdomain): void
     {
         if (! in_array($subdomain->status, ['suspended', 'read_only'], true)) {
-            throw ServiceException::make('not_suspended', 'Only suspended or read-only subdomains can be resumed.', 'general', 409);
+            throw ServiceException::make('not_suspended', 'Only suspended or read-only domains can be resumed.', 'general', 409);
         }
         if (! $actor->isStaff() && ! $subdomain->domain->subdomainEnabled()) {
-            throw ServiceException::make('service_disabled', 'Subdomain service is disabled for this domain.', 'general', 403);
+            throw ServiceException::make('service_disabled', 'Domain service is disabled for this domain.', 'general', 403);
         }
         $subdomain->update(['status' => 'pending', 'last_error' => null, 'provision_attempts' => 0]);
         $this->audit->log('subdomain.resumed', $subdomain, [], $actor);

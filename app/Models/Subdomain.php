@@ -20,14 +20,18 @@ class Subdomain extends Model
     protected $fillable = [
         'domain_id', 'user_id', 'tenant_id', 'label', 'fqdn', 'record_type', 'target', 'proxied', 'ttl', 'status',
         'cloudflare_record_id', 'idempotency_key', 'last_verified_at', 'last_verification_result', 'last_error',
-        'provision_attempts', 'expires_at',
+        'provision_attempts', 'expires_at', 'purchased_at', 'auto_renew', 'price_paid', 'nameserver_mode', 'nameservers',
+        'ns_record_ids', 'renewed_at', 'note',
     ];
 
     protected $hidden = ['id', 'domain_id', 'user_id', 'tenant_id', 'idempotency_key'];
 
     protected function casts(): array
     {
-        return ['proxied' => 'boolean', 'last_verified_at' => 'datetime', 'expires_at' => 'datetime'];
+        return [
+            'proxied' => 'boolean', 'last_verified_at' => 'datetime', 'expires_at' => 'datetime', 'purchased_at' => 'datetime',
+            'renewed_at' => 'datetime', 'auto_renew' => 'boolean', 'price_paid' => 'decimal:2', 'nameservers' => 'array', 'ns_record_ids' => 'array',
+        ];
     }
 
     public function domain(): BelongsTo

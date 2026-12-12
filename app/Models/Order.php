@@ -50,6 +50,12 @@ class Order extends Model
         return $this->hasMany(Payment::class);
     }
 
+    /** Human description: "Starter · monthly" or "Account credit" for wallet top-ups. */
+    public function title(): string
+    {
+        return $this->kind === 'wallet_topup' ? 'Account credit (top-up)' : ($this->plan?->name ?? 'Order').' · '.ucfirst((string) $this->interval);
+    }
+
     public function invoice(): HasOne
     {
         return $this->hasOne(Invoice::class);
