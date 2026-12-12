@@ -1,0 +1,133 @@
+@extends('layouts.admin')
+@section('title', $domain->name)
+@section('content')
+@php $c = $domain->capabilities; @endphp
+<x-page-header :title="$domain->displayName()" eyebrow="Domain" :subtitle="ucfirst($domain->ownership).' domain · '.($domain->dns_mode === 'cloudflare' ? 'Cloudflare DNS' : 'Manual DNS').($domain->zone ? ' ('.$domain->zone->name.')' : '')">
+    <x-slot:actions>
+        <x-badge :status="$domain->status" />
+        @if ($domain->status !== 'archived')
+            <form method="POST" action="{{ route('admin.domains.archive', $domain) }}" data-confirm="Archive this domain? Existing subdomains and mailboxes are kept; no new resources can be created.">@csrf<button class="btn-ghost btn-sm text-rose-600">Archive</button></form>
+        @endif
+    </x-slot:actions>
+</x-page-header>
+
+<div class="mb-6 grid gap-4 sm:grid-cols-4">
+    <x-stat label="Active subdomains" :value="$stats['subdomains'].($domain->max_subdomains ? ' / '.$domain->max_subdomains : '')" />
+    <x-stat label="Mailboxes" :value="$stats['mailboxes'].($domain->max_mailboxes ? ' / '.$domain->max_mailboxes : '')" />
+    <x-stat label="Temp inboxes" :value="$stats['temp_inboxes']" />
+    <x-stat label="Ownership" :value="ucfirst($domain->verification_status)" />
+</div>
+
+{{-- Independent service switches (spec §5) --}}
+<div class="mb-6 grid gap-6 lg:grid-cols-2">
+    <form method="POST" action="{{ route('admin.domains.capabilities', $domain) }}" class="card" x-data="{ on: {{ $c->subdomain_enabled ? 'true' : 'false' }}, was: {{ $c->subdomain_enabled ? 'true' : 'false' }}, policy: '{{ $c->subdomain_off_policy }}' }">
+        @csrf @method('PUT')
+        <input type="hidden" name="subdomain_enabled_present" value="1">
+        <div class="card-header"><div><h2 class="card-title">Subdomain service</h2><p class="text-xs text-slate-500">Controls whether customers can create subdomains here.</p></div>
+            <label class="relative inline-flex cursor-pointer items-center"><input type="hidden" name="subdomain_enabled" value="0"><input type="checkbox" name="subdomain_enabled" value="1" x-model="on" class="peer sr-only"><span class="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"></span><span class="ml-2 text-sm font-semibold" x-text="on ? 'ON' : 'OFF'"></span></label>
+        </div>
+        <div class="space-y-3 p-6 text-sm">
+            <div x-show="was && !on" x-cloak class="space-y-3 rounded-lg bg-amber-50 p-4">
+                <p class="text-amber-800">{{ $stats['subdomains'] }} existing subdomain(s). What should happen to them?</p>
+                <select name="subdomain_off_policy" x-model="policy" class="input">
+                    <option value="keep_active">Keep active (no new ones)</option>
+                    <option value="read_only">Read-only (no edits)</option>
+                    <option value="suspend">Suspend (remove DNS, keep records)</option>
+                    <option value="migrate">Migrate to another domain</option>
+                </select>
+                <select name="migrate_to_domain_id" x-show="policy === 'migrate'" class="input"><option value="">Choose target domain…</option>@foreach ($otherDomains as $o)<option value="{{ $o->id }}">{{ $o->name }}</option>@endforeach</select>
+                <p class="text-xs text-amber-700">Mail on this domain is not affected. Nothing is deleted.</p>
+            </div>
+            <p class="text-xs text-slate-500">Mail on this domain is controlled separately.</p>
+            <div class="flex justify-end"><button class="btn-primary btn-sm" @click="if (was && !on && !confirm('Turn off Subdomain service on {{ $domain->name }}?')) $event.preventDefault()">Save subdomain switch</button></div>
+        </div>
+    </form>
+
+    <form method="POST" action="{{ route('admin.domains.capabilities', $domain) }}" class="card" x-data="{ on: {{ $c->mail_enabled ? 'true' : 'false' }}, was: {{ $c->mail_enabled ? 'true' : 'false' }} }">
+        @csrf @method('PUT')
+        @foreach (['mail_enabled', 'temp_mail_enabled', 'mailbox_enabled', 'forwarding_enabled'] as $f)<input type="hidden" name="{{ $f }}_present" value="1">@endforeach
+        <div class="card-header"><div><h2 class="card-title">Mail service</h2><p class="text-xs text-slate-500">Controls temp inboxes, mailboxes and forwarding here.</p></div>
+            <label class="relative inline-flex cursor-pointer items-center"><input type="hidden" name="mail_enabled" value="0"><input type="checkbox" name="mail_enabled" value="1" x-model="on" class="peer sr-only"><span class="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"></span><span class="ml-2 text-sm font-semibold" x-text="on ? 'ON' : 'OFF'"></span></label>
+        </div>
+        <div class="space-y-3 p-6 text-sm">
+            <div class="grid gap-2 sm:grid-cols-3" :class="!on && 'opacity-50'">
+                @foreach (['temp_mail_enabled' => 'Temporary inboxes', 'mailbox_enabled' => 'Mailboxes', 'forwarding_enabled' => 'Forwarding'] as $f => $l)
+                    <label class="flex items-center gap-2"><input type="hidden" name="{{ $f }}" value="0"><input type="checkbox" name="{{ $f }}" value="1" class="checkbox" @checked($c->$f)> {{ $l }}</label>
+                @endforeach
+            </div>
+            <div x-show="was && !on" x-cloak class="space-y-3 rounded-lg bg-amber-50 p-4">
+                <p class="text-amber-800">{{ $stats['mailboxes'] }} mailbox(es), {{ $stats['temp_inboxes'] }} temp inbox(es). What should happen to mailboxes?</p>
+                <select name="mail_off_policy" class="input">
+                    @foreach (['keep_active' => 'Keep active (no new ones)', 'read_only' => 'Read-only', 'suspend' => 'Suspend'] as $v => $l)<option value="{{ $v }}" @selected($c->mail_off_policy === $v)>{{ $l }}</option>@endforeach
+                </select>
+                <p class="text-xs text-amber-700">Subdomains on this domain are not affected. Nothing is deleted.</p>
+            </div>
+            @if (! $domain->mailDomain)<p class="text-xs text-amber-700">No mail provider configured yet — customers won't see this domain for mail until one is set below.</p>@endif
+            <div class="flex justify-end"><button class="btn-primary btn-sm" @click="if (was && !on && !confirm('Turn off Mail service on {{ $domain->name }}?')) $event.preventDefault()">Save mail switches</button></div>
+        </div>
+    </form>
+</div>
+
+<div class="grid gap-6 lg:grid-cols-3">
+    <div class="space-y-6 lg:col-span-2">
+        <form method="POST" action="{{ route('admin.domains.update', $domain) }}" class="card">
+            @csrf @method('PUT')
+            <div class="card-header"><h2 class="card-title">Settings</h2></div>
+            <div class="card-body">@include('admin.domains._settings')</div>
+            <div class="flex justify-end border-t border-slate-100 px-6 py-4"><button class="btn-primary">Save settings</button></div>
+        </form>
+
+        <div class="card">
+            <div class="card-header"><h2 class="card-title">Mail provider & DNS</h2>
+                @if ($domain->mailDomain)<div class="flex flex-wrap gap-1">@foreach (['mx', 'spf', 'dkim', 'dmarc'] as $k)<x-badge :status="$domain->mailDomain->{$k.'_status'}">{{ strtoupper($k) }}</x-badge>@endforeach</div>@endif
+            </div>
+            <form method="POST" action="{{ route('admin.domains.mail', $domain) }}" class="flex flex-col gap-3 p-6 sm:flex-row sm:items-end">
+                @csrf
+                <div class="flex-1"><label class="label" for="mail_provider_profile_id">Provider profile</label><select id="mail_provider_profile_id" name="mail_provider_profile_id" class="input">@foreach ($providers as $p)<option value="{{ $p->id }}" @selected($domain->mailDomain?->mail_provider_profile_id === $p->id)>{{ $p->name }} ({{ $p->driver }})</option>@endforeach</select></div>
+                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="publish_dns" value="0"><input type="checkbox" name="publish_dns" value="1" class="checkbox" checked @disabled(! $domain->zone)> Publish DNS via Cloudflare</label>
+                <button class="btn-secondary">{{ $domain->mailDomain ? 'Update provider' : 'Configure mail' }}</button>
+            </form>
+            @if ($domain->mailDomain)
+                @if ($domain->mailDomain->last_error)<p class="mx-6 mb-4 rounded bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ $domain->mailDomain->last_error }}</p>@endif
+                @if (empty($mailRecords))
+                    <p class="px-6 pb-5 text-sm text-slate-500">This provider profile defines no DNS records. Add the provider's exact MX/SPF/DKIM/DMARC values to the profile.</p>
+                @else
+                    <div class="table-wrap border-t border-slate-100"><table class="table" data-stack>
+                        <thead><tr><th>Purpose</th><th>Type</th><th>Name</th><th>Value</th><th>Published</th></tr></thead>
+                        <tbody class="divide-y divide-slate-100">@foreach ($mailRecords as $r)
+                            <tr><td data-label="Purpose">{{ str_replace('mail_', '', $r['purpose']) }}</td><td data-label="Type" class="font-mono">{{ $r['type'] }}</td><td data-label="Name" class="font-mono text-xs">{{ $r['name'] }}</td><td data-label="Value" class="max-w-xs truncate font-mono text-xs" title="{{ $r['content'] }}">{{ $r['priority'] !== null ? $r['priority'].' ' : '' }}{{ $r['content'] }}</td><td data-label="Published"><x-badge :status="$r['published'] ? 'active' : ($r['error'] ? 'failed' : 'pending')" /></td></tr>
+                        @endforeach</tbody>
+                    </table></div>
+                @endif
+                <div class="flex gap-2 border-t border-slate-100 px-6 py-3">
+                    @if ($domain->zone)<form method="POST" action="{{ route('admin.domains.mail.publish', $domain) }}">@csrf<button class="btn-secondary btn-sm">Publish records</button></form>@endif
+                    <form method="POST" action="{{ route('admin.domains.mail.check', $domain) }}">@csrf<button class="btn-secondary btn-sm">Check public DNS</button></form>
+                </div>
+            @endif
+        </div>
+    </div>
+
+    <div class="space-y-6">
+        <div class="card card-body space-y-3 text-sm">
+            <h2 class="card-title">Ownership</h2>
+            <p><x-badge :status="$domain->verification_status" /> {{ $domain->verified_at ? 'since '.$domain->verified_at->toFormattedDateString() : '' }}</p>
+            @if ($verification && ! $domain->isVerified())<p class="break-all text-xs text-slate-500">TXT <span class="font-mono">{{ $verification->record_name }}</span> = <span class="font-mono">{{ $verification->token }}</span></p>@endif
+            @unless ($domain->isVerified())
+                <form method="POST" action="{{ route('admin.domains.verify', $domain) }}">@csrf<button class="btn-secondary btn-sm w-full">Check TXT record</button></form>
+                <form method="POST" action="{{ route('admin.domains.verify', $domain) }}" class="space-y-2">@csrf<input type="hidden" name="manual" value="1"><input name="reason" class="input" placeholder="Reason for manual verification" required><button class="btn-ghost btn-sm w-full">Mark verified manually</button></form>
+            @endunless
+            @if ($domain->zone)<p class="text-xs text-slate-500">Zone nameservers: <span class="font-mono">{{ implode(', ', $domain->zone->name_servers ?? []) }}</span>. These must be set at the registrar; editing DNS records does not change them.</p>@endif
+        </div>
+        <div class="card">
+            <div class="card-header"><h2 class="card-title">Change history</h2></div>
+            <ul class="max-h-[32rem] divide-y divide-slate-100 overflow-y-auto">
+                @forelse ($history as $h)
+                    <li class="px-5 py-2.5 text-xs"><p class="font-mono text-slate-700">{{ $h->action }}</p><p class="text-slate-500">{{ $h->actor?->name ?? 'system' }} · {{ $h->created_at->toDayDateTimeString() }}</p></li>
+                @empty
+                    <li class="px-5 py-4 text-sm text-slate-500">No changes recorded.</li>
+                @endforelse
+            </ul>
+        </div>
+    </div>
+</div>
+@endsection

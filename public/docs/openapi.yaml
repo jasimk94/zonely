@@ -1,0 +1,386 @@
+openapi: 3.1.0
+info:
+  title: Zonely API
+  version: "1.0.0"
+  description: |
+    REST API for the Subdomain and Mail products. Subdomain and Mail are separate
+    services: a domain is only offered for a product when that product is switched
+    ON for the domain, and every limit is enforced on the server.
+
+    Authentication: `Authorization: Bearer <token>` (Sanctum personal access token,
+    created in the dashboard or with `POST /auth/token`). API access requires a plan
+    that includes `api.access`.
+
+    Every response uses one envelope:
+    `{ "success": true, "data": ..., "meta": {...} }` or
+    `{ "success": false, "error": { "code": "...", "message": "...", "fields": {...} } }`.
+
+    Rate limits: 60 requests/min per token; DNS-changing and checkout endpoints are
+    limited further. Exceeding a limit returns 429 with code `rate_limited`.
+servers:
+  - url: /api/v1
+security:
+  - bearer: []
+tags:
+  - name: Auth
+  - name: Account
+  - name: Subdomain
+  - name: Mail
+  - name: Billing
+  - name: Support
+  - name: Inbound
+paths:
+  /auth/register:
+    post:
+      tags: [Auth]
+      summary: Create an account
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, email, password, password_confirmation, terms]
+              properties:
+                name: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 8 }
+                password_confirmation: { type: string }
+                terms: { type: boolean }
+      responses:
+        "201": { $ref: "#/components/responses/Ok" }
+        "422": { $ref: "#/components/responses/Error" }
+  /auth/token:
+    post:
+      tags: [Auth]
+      summary: Exchange credentials for a token
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password, device_name]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string }
+                device_name: { type: string }
+                otp: { type: string, description: Required when two-factor authentication is enabled }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+        "422": { $ref: "#/components/responses/Error" }
+    delete:
+      tags: [Auth]
+      summary: Revoke the current token
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+  /me:
+    get: { tags: [Account], summary: Current user, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /overview:
+    get: { tags: [Account], summary: Plan, usage and limits, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /notifications:
+    get: { tags: [Account], summary: Notifications (paginated), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+
+  /subdomain/domains:
+    get:
+      tags: [Subdomain]
+      summary: Parent domains available for subdomains
+      description: Only domains with Subdomain service ON, eligible for your plan, with capacity left.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties:
+                      data: { type: array, items: { $ref: "#/components/schemas/DomainOption" } }
+  /subdomains:
+    get:
+      tags: [Subdomain]
+      summary: List your subdomains
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+        - { name: page, in: query, schema: { type: integer } }
+      responses:
+        "200": { $ref: "#/components/responses/Ok" }
+    post:
+      tags: [Subdomain]
+      summary: Create a subdomain
+      parameters:
+        - { name: Idempotency-Key, in: header, schema: { type: string, maxLength: 64 }, description: Retries with the same key return the original subdomain }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domain_id, label]
+              properties:
+                domain_id: { type: string, description: Public ID from /subdomain/domains }
+                label: { type: string, maxLength: 63, example: myproject }
+                record_type: { type: string, enum: [A, AAAA, CNAME], description: Only when the domain and plan allow custom targets }
+                target: { type: string }
+      responses:
+        "201":
+          description: Created; DNS provisioning runs in the background (status `pending` → `active`).
+          content:
+            application/json:
+              schema:
+                allOf:
+                  - $ref: "#/components/schemas/Envelope"
+                  - properties: { data: { $ref: "#/components/schemas/Subdomain" } }
+        "403": { $ref: "#/components/responses/Error" }
+        "409": { $ref: "#/components/responses/Error" }
+        "422": { $ref: "#/components/responses/Error" }
+  /subdomains/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { tags: [Subdomain], summary: Get a subdomain, responses: { "200": { $ref: "#/components/responses/Ok" }, "404": { $ref: "#/components/responses/Error" } } }
+    patch:
+      tags: [Subdomain]
+      summary: Change target
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [target]
+              properties:
+                record_type: { type: string, enum: [A, AAAA, CNAME] }
+                target: { type: string }
+      responses: { "200": { $ref: "#/components/responses/Ok" }, "422": { $ref: "#/components/responses/Error" } }
+    delete: { tags: [Subdomain], summary: Delete a subdomain and its DNS records, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /subdomains/{id}/retry:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post: { tags: [Subdomain], summary: Retry failed provisioning, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+
+  /mail/domains:
+    get:
+      tags: [Mail]
+      summary: Domains available for mail
+      description: Only domains with Mail service ON. Each item lists `mail_products` (temp_mail, mailbox, forwarding).
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /mail/temp-inboxes:
+    get: { tags: [Mail], summary: List temporary inboxes, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post:
+      tags: [Mail]
+      summary: Create a temporary (receive-only) inbox
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domain_id]
+              properties:
+                domain_id: { type: string }
+                local_part: { type: string, description: Omit for a random name }
+      responses: { "201": { $ref: "#/components/responses/Ok" }, "429": { $ref: "#/components/responses/Error" } }
+  /mail/temp-inboxes/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { tags: [Mail], summary: Get an inbox, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    delete: { tags: [Mail], summary: Delete an inbox and its messages, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /mail/temp-inboxes/{id}/messages:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { tags: [Mail], summary: List messages (newest first), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /mail/temp-inboxes/{id}/messages/{messageId}:
+    parameters: [{ $ref: "#/components/parameters/Id" }, { name: messageId, in: path, required: true, schema: { type: string } }]
+    get: { tags: [Mail], summary: Get a message with text and sanitized HTML, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /mail/mailboxes:
+    get: { tags: [Mail], summary: List mailboxes, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post:
+      tags: [Mail]
+      summary: Create a mailbox or forwarding address
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [domain_id, local_part, type]
+              properties:
+                domain_id: { type: string }
+                local_part: { type: string }
+                type: { type: string, enum: [mailbox, forwarding] }
+                forward_to: { type: string, format: email }
+      responses:
+        "201": { description: "Created. For a mailbox, data.password is returned once and never again." }
+        "422": { $ref: "#/components/responses/Error" }
+  /mail/mailboxes/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { tags: [Mail], summary: Get a mailbox with connection settings, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    delete: { tags: [Mail], summary: Delete a mailbox, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /mail/mailboxes/{id}/password:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post: { tags: [Mail], summary: Generate a new password (returned once), responses: { "200": { $ref: "#/components/responses/Ok" } } }
+
+  /plans:
+    get: { tags: [Billing], summary: Public plans, security: [], responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /subscription:
+    get: { tags: [Billing], summary: Current subscription, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /checkout/quote:
+    post:
+      tags: [Billing]
+      summary: Price quote (server-calculated)
+      requestBody: { $ref: "#/components/requestBodies/Checkout" }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /checkout/orders:
+    post:
+      tags: [Billing]
+      summary: Create an order
+      requestBody: { $ref: "#/components/requestBodies/Checkout" }
+      responses: { "201": { $ref: "#/components/responses/Ok" } }
+  /checkout/orders/{reference}/pay:
+    parameters: [{ name: reference, in: path, required: true, schema: { type: string } }]
+    post:
+      tags: [Billing]
+      summary: Start bKash payment
+      description: Returns `data.redirect_url`. Send the customer there. The plan activates only after the platform verifies the payment with bKash server-to-server.
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+  /orders/{reference}:
+    parameters: [{ name: reference, in: path, required: true, schema: { type: string } }]
+    get: { tags: [Billing], summary: Order status, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /invoices:
+    get: { tags: [Billing], summary: List invoices, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /invoices/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { tags: [Billing], summary: Get an invoice, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /invoices/{id}/pdf:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get:
+      tags: [Billing]
+      summary: Download invoice PDF
+      responses: { "200": { description: PDF, content: { application/pdf: {} } } }
+
+  /tickets:
+    get: { tags: [Support], summary: List tickets, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+    post:
+      tags: [Support]
+      summary: Open a ticket
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [subject, body]
+              properties:
+                subject: { type: string }
+                body: { type: string }
+                category: { type: string, enum: [general, billing, subdomain, mail, abuse] }
+                priority: { type: string, enum: [low, normal, high] }
+      responses: { "201": { $ref: "#/components/responses/Ok" } }
+  /tickets/{id}:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    get: { tags: [Support], summary: Get a ticket with messages, responses: { "200": { $ref: "#/components/responses/Ok" } } }
+  /tickets/{id}/reply:
+    parameters: [{ $ref: "#/components/parameters/Id" }]
+    post:
+      tags: [Support]
+      summary: Reply to a ticket
+      requestBody: { content: { application/json: { schema: { type: object, required: [body], properties: { body: { type: string } } } } } }
+      responses: { "200": { $ref: "#/components/responses/Ok" } }
+
+  /inbound/mail/{profileId}:
+    parameters: [{ name: profileId, in: path, required: true, schema: { type: string }, description: Public ID of a local_inbound mail provider profile }]
+    post:
+      tags: [Inbound]
+      summary: Deliver an inbound message (for your MTA / inbound relay)
+      security: []
+      description: |
+        Signed with the profile's inbound secret:
+        `X-Zonely-Timestamp: <unix seconds>` and
+        `X-Zonely-Signature: hex(hmac_sha256(timestamp + "." + raw_body, secret))`.
+        Requests older than 5 minutes are rejected. Mail for unknown or expired inboxes is dropped.
+      parameters:
+        - { name: X-Zonely-Timestamp, in: header, required: true, schema: { type: integer } }
+        - { name: X-Zonely-Signature, in: header, required: true, schema: { type: string } }
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [recipient, from]
+              properties:
+                recipient: { type: string }
+                from: { type: string }
+                from_name: { type: string }
+                subject: { type: string }
+                text: { type: string }
+                html: { type: string }
+                message_id: { type: string }
+                size: { type: integer }
+                attachments_count: { type: integer }
+                headers: { type: object }
+                spam_verdict: { type: string }
+      responses:
+        "202": { $ref: "#/components/responses/Ok" }
+        "401": { $ref: "#/components/responses/Error" }
+
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer }
+  parameters:
+    Id: { name: id, in: path, required: true, schema: { type: string }, description: Public ID (ULID) }
+  requestBodies:
+    Checkout:
+      required: true
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [plan_id, interval]
+            properties:
+              plan_id: { type: string }
+              interval: { type: string, enum: [monthly, yearly, free] }
+              coupon: { type: string }
+  responses:
+    Ok:
+      description: Success
+      content: { application/json: { schema: { $ref: "#/components/schemas/Envelope" } } }
+    Error:
+      description: Error
+      content: { application/json: { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } }
+  schemas:
+    Envelope:
+      type: object
+      properties:
+        success: { type: boolean, const: true }
+        data: {}
+        meta: { type: object }
+    ErrorEnvelope:
+      type: object
+      properties:
+        success: { type: boolean, const: false }
+        error:
+          type: object
+          properties:
+            code: { type: string, examples: [subdomain_taken, label_reserved, service_disabled, limit_reached, plan_not_permitted, rate_limited, validation_failed] }
+            message: { type: string }
+            fields: { type: object, additionalProperties: { type: array, items: { type: string } } }
+    DomainOption:
+      type: object
+      properties:
+        id: { type: string }
+        name: { type: string }
+        display_name: { type: string }
+        ownership: { type: string }
+        custom_target_allowed: { type: boolean }
+        mail_products: { type: array, items: { type: string } }
+    Subdomain:
+      type: object
+      properties:
+        id: { type: string }
+        fqdn: { type: string }
+        label: { type: string }
+        parent_domain: { type: string }
+        record_type: { type: string }
+        target: { type: string }
+        proxied: { type: boolean }
+        ttl: { type: integer }
+        status: { type: string, enum: [pending, active, failed, suspended, read_only, deleting] }
+        last_error: { type: [string, "null"] }
+        last_verified_at: { type: [string, "null"], format: date-time }
+        verification: { type: [string, "null"] }
+        created_at: { type: string, format: date-time }
+        updated_at: { type: string, format: date-time }

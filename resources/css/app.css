@@ -1,0 +1,62 @@
+@import 'tailwindcss';
+
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+@source '../../storage/framework/views/*.php';
+@source '../views/**/*.blade.php';
+
+@theme {
+    --font-sans: ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
+    --color-brand: var(--brand, #4f46e5);
+    --color-brand-accent: var(--brand-accent, #0ea5e9);
+}
+
+@layer base {
+    html { -webkit-tap-highlight-color: transparent; }
+    body { @apply bg-slate-50 text-slate-800 antialiased; }
+    a { @apply text-brand; }
+    [x-cloak] { display: none !important; }
+}
+
+@layer components {
+    .btn, .btn-primary, .btn-secondary, .btn-danger, .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 py-2.5 text-sm font-medium transition focus:outline-none focus-visible:ring-2 focus-visible:ring-brand/40 disabled:cursor-not-allowed disabled:opacity-50 min-h-10 no-underline; }
+    .btn-primary { @apply bg-brand text-white shadow-sm hover:opacity-90; }
+    .btn-secondary { @apply border border-slate-300 bg-white text-slate-700 hover:bg-slate-50; }
+    .btn-danger { @apply bg-rose-600 text-white hover:bg-rose-700; }
+    .btn-ghost { @apply text-slate-600 hover:bg-slate-100; }
+    .btn-sm { @apply px-3 py-1.5 text-xs min-h-8; }
+
+    .label { @apply mb-1.5 block text-sm font-medium text-slate-700; }
+    .input { @apply block w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm shadow-sm placeholder:text-slate-400 focus:border-brand focus:ring-2 focus:ring-brand/20 focus:outline-none min-h-10; }
+    .hint { @apply mt-1 text-xs text-slate-500; }
+    .error { @apply mt-1 text-xs text-rose-600; }
+    .checkbox { @apply size-4 rounded border-slate-300 accent-brand; }
+
+    .card { @apply rounded-xl border border-slate-200 bg-white shadow-xs; }
+    .card-body { @apply p-5 sm:p-6; }
+    .card-header { @apply flex flex-wrap items-center justify-between gap-3 border-b border-slate-100 px-5 py-4 sm:px-6; }
+    .card-title { @apply text-base font-semibold text-slate-900; }
+
+    .table-wrap { @apply -mx-px overflow-x-auto; }
+    .table { @apply min-w-full divide-y divide-slate-200 text-sm; }
+    .table th { @apply whitespace-nowrap bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
+    .table td { @apply whitespace-nowrap px-4 py-3 align-middle text-slate-700; }
+    .table tbody tr { @apply hover:bg-slate-50/60; }
+
+    .nav-link { @apply flex items-center gap-3 rounded-lg px-3 py-2 text-sm font-medium text-slate-600 no-underline hover:bg-slate-100 hover:text-slate-900; }
+    .nav-link.active { @apply bg-brand/10 text-brand; }
+    .nav-section { @apply mt-5 mb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400; }
+
+    .kbd { @apply rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 font-mono text-xs text-slate-700; }
+    .prose-legal h2 { @apply mt-8 mb-2 text-lg font-semibold text-slate-900; }
+    .prose-legal p, .prose-legal li { @apply text-slate-600 leading-relaxed; }
+    .prose-legal ul { @apply list-disc pl-6 space-y-1; }
+}
+
+/* Responsive tables become stacked cards on small screens when marked data-stack */
+@media (max-width: 640px) {
+    table[data-stack] thead { display: none; }
+    table[data-stack], table[data-stack] tbody, table[data-stack] tr, table[data-stack] td { display: block; width: 100%; }
+    table[data-stack] tr { border-bottom: 1px solid var(--color-slate-200); padding: .5rem 0; }
+    table[data-stack] td { white-space: normal; padding: .35rem 1rem; }
+    table[data-stack] td[data-label]::before { content: attr(data-label); display: block; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; color: var(--color-slate-400); }
+}

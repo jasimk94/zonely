@@ -1,0 +1,143 @@
+<?php
+
+namespace App\Http\Controllers\Customer;
+
+use App\Http\Controllers\Controller;
+use App\Models\Invoice;
+use App\Models\Order;
+use App\Models\Payment;
+use App\Models\Plan;
+use App\Services\Invoices\InvoiceService;
+use App\Services\Payments\CheckoutService;
+use App\Services\Plans\EntitlementService;
+use App\Services\Subscriptions\SubscriptionService;
+use Illuminate\Http\RedirectResponse;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\View\View;
+use Symfony\Component\HttpFoundation\StreamedResponse;
+
+class BillingController extends Controller
+{
+    public function __construct(private CheckoutService $checkout, private EntitlementService $entitlements) {}
+
+    public function index(Request $request): View
+    {
+        $user = $request->user();
+
+        return view('customer.billing.index', [
+            'subscription' => $this->entitlements->subscription($user),
+            'latest' => $user->subscriptions()->with('plan')->latest('id')->first(),
+            'invoices' => Invoice::where('user_id', $user->id)->latest('issued_at')->limit(5)->get(),
+            'pendingOrders' => Order::where('user_id', $user->id)->where('status', 'pending')->where('expires_at', '>', now())->with('plan')->get(),
+        ]);
+    }
+
+    public function plans(Request $request): View
+    {
+        return view('customer.billing.plans', [
+            'plans' => $this->catalogue($request),
+            'current' => $this->entitlements->plan($request->user()),
+            'subscription' => $this->entitlements->subscription($request->user()),
+        ]);
+    }
+
+    public function checkout(Request $request, Plan $plan): View
+    {
+        abort_unless($plan->is_active && $plan->is_public, 404);
+        $interval = $plan->is_free ? 'free' : ($request->query('interval') === 'yearly' ? 'yearly' : 'monthly');
+
+        $couponError = null;
+        try {
+            $quote = $this->checkout->quote($request->user(), $plan, $interval, $request->query('coupon'));
+        } catch (\App\Exceptions\ServiceException $e) {
+            if ($e->field !== 'coupon') {
+                throw $e;
+            }
+            $couponError = $e->getMessage();
+            $quote = $this->checkout->quote($request->user(), $plan, $interval, null);
+        }
+
+        return view('customer.billing.checkout', [
+            'plan' => $plan->load('features'),
+            'interval' => $interval,
+            'quote' => $quote,
+            'coupon' => $request->query('coupon'),
+            'couponError' => $couponError,
+        ]);
+    }
+
+    public function placeOrder(Request $request, Plan $plan): RedirectResponse
+    {
+        $data = $request->validate(['interval' => 'required|in:monthly,yearly,free', 'coupon' => 'nullable|string|max:50', 'accept_terms' => 'accepted']);
+        $order = $this->checkout->createOrder($request->user(), $plan, $data['interval'], $data['coupon'] ?? null);
+        if ($order->status === 'paid') {
+            return redirect()->route('dashboard.billing')->with('success', "You're now on the {$plan->name} plan.");
+        }
+
+        return redirect()->away($this->checkout->startPayment($order));
+    }
+
+    public function pay(Request $request, Order $order): RedirectResponse
+    {
+        $this->authorize('update', $order);
+
+        return redirect()->away($this->checkout->startPayment($order));
+    }
+
+    public function order(Request $request, Order $order): View
+    {
+        $this->authorize('view', $order);
+
+        return view('customer.billing.order', ['order' => $order->load('plan', 'payments', 'invoice')]);
+    }
+
+    public function cancel(Request $request, SubscriptionService $subscriptions): RedirectResponse
+    {
+        $sub = $this->entitlements->subscription($request->user());
+        abort_unless($sub && ! $sub->plan->is_free, 404);
+        $subscriptions->cancel($sub, $request->user(), true);
+
+        return back()->with('success', 'Your subscription will end at the end of the current period. Your resources are kept.');
+    }
+
+    public function resume(Request $request, SubscriptionService $subscriptions): RedirectResponse
+    {
+        $sub = $this->entitlements->subscription($request->user());
+        abort_unless($sub && $sub->cancel_at_period_end, 404);
+        $subscriptions->resume($sub, $request->user());
+
+        return back()->with('success', 'Auto-cancellation removed.');
+    }
+
+    public function payments(Request $request): View
+    {
+        return view('customer.billing.payments', [
+            'payments' => Payment::where('user_id', $request->user()->id)->with('order.plan')->latest()->paginate(20),
+        ]);
+    }
+
+    public function invoices(Request $request): View
+    {
+        return view('customer.billing.invoices', ['invoices' => Invoice::visibleTo($request->user())->latest('issued_at')->paginate(20)]);
+    }
+
+    public function invoice(Request $request, Invoice $invoice): View
+    {
+        $this->authorize('view', $invoice);
+
+        return view('customer.billing.invoice', ['invoice' => $invoice->load('items')]);
+    }
+
+    public function invoicePdf(Request $request, Invoice $invoice, InvoiceService $invoices): StreamedResponse
+    {
+        $this->authorize('view', $invoice);
+
+        return Storage::disk('local')->download($invoices->pdf($invoice), $invoice->number.'.pdf');
+    }
+
+    private function catalogue(Request $request)
+    {
+        return Plan::with('features')->where('is_active', true)->where('is_public', true)->whereNull('tenant_id')->orderBy('sort_order')->get();
+    }
+}
