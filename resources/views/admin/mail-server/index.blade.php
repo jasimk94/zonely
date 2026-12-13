@@ -42,8 +42,8 @@
                     </tr>
                     <tr class="bg-slate-50/60">
                         <td colspan="5" class="text-xs text-slate-600">
-                            <span class="font-medium text-slate-700">Set automatically in Cloudflare for {{ $md->domain?->name }}:</span>
-                            Email Routing ON · catch-all <span class="font-mono">*@{{ $md->domain?->name }}</span> → Worker <span class="font-mono">{{ $workerName }}</span>
+                            
+                            What this app sets up in Cloudflare: Email Routing ON · catch-all <span class="font-mono">{{ "*@".$md->domain?->name }}</span> → Worker <span class="font-mono">{{ $workerName }}</span>
                             @if (! empty($dnsByDomain[$md->id]))
                                 <div class="mt-2 overflow-x-auto"><table class="min-w-full text-left font-mono text-[11px]">
                                     <thead class="text-slate-500"><tr><th class="pr-4">Type</th><th class="pr-4">Name</th><th class="pr-4">Priority</th><th>Value</th></tr></thead>

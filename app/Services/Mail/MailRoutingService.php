@@ -33,6 +33,8 @@ class MailRoutingService
             return $this->fail($mailDomain, 'The Cloudflare zone is not active yet (nameservers not changed at the registrar).');
         }
 
+        $this->removePlaceholderMx($mailDomain);
+
         if (config('services.cloudflare.driver') === 'fake' || str_starts_with((string) $zone->zone_id, 'local-')) {
             // Test mode (or a test zone): no Cloudflare calls; behave as if routing were set up.
             $this->rememberWorker($zone->connection, 'fake');
@@ -125,6 +127,38 @@ class MailRoutingService
         $this->audit->log('mail_domain.routing_failed', $mailDomain, ['reason' => $reason]);
 
         return $mailDomain;
+    }
+
+    /**
+     * Older versions copied a placeholder MX ("*.example") from the demo data onto real domains.
+     * Cloudflare Email Routing owns the MX records, so such placeholders are removed: from Cloudflare
+     * when they are there (only an MX with exactly that placeholder value), and from the record list.
+     */
+    public function removePlaceholderMx(MailDomain $mailDomain): int
+    {
+        $rows = \App\Models\DnsRecord::where('mail_domain_id', $mailDomain->id)->where('type', 'MX')
+            ->where('status', '!=', 'deleted')->where('content', 'like', '%.example')->get();
+        if ($rows->isEmpty()) {
+            return 0;
+        }
+        $zone = $mailDomain->domain?->zone;
+        $provider = $zone ? $this->factory->forZone($zone) : null;
+        foreach ($rows as $row) {
+            if ($provider && $zone) {
+                try {
+                    $remote = $provider->findRecord($zone->zone_id, 'MX', $row->name);
+                    if ($remote && rtrim(strtolower((string) $remote->content), '.') === rtrim(strtolower($row->content), '.')) {
+                        $provider->deleteRecord($zone->zone_id, $remote->id);
+                    }
+                } catch (ProviderException) {
+                    // not removable now (e.g. token permission): the local row is still retired below
+                }
+            }
+            $row->update(['status' => 'deleted', 'last_error' => 'Placeholder MX removed: Cloudflare Email Routing manages MX.']);
+        }
+        $this->audit->log('mail_domain.placeholder_mx_removed', $mailDomain, ['count' => $rows->count()]);
+
+        return $rows->count();
     }
 
     private function remember(CloudflareConnection $connection, array $values): void

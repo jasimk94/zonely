@@ -69,6 +69,26 @@ class Background
         app()->terminating(fn () => rescue(fn () => self::syncCloudflare(), null, true));
     }
 
+    /** Run setup again for every failed customer domain and every failed mail domain. Returns the count. */
+    public static function retryFailed(): int
+    {
+        $count = 0;
+        foreach (\App\Models\Subdomain::where('status', 'failed')->limit(500)->get() as $sub) {
+            $sub->update(['status' => 'pending', 'last_error' => null, 'provision_attempts' => 0]);
+            self::dispatch(new \App\Jobs\ProvisionSubdomainDns($sub->id));
+            $count++;
+        }
+        foreach (\App\Models\MailDomain::where('routing_status', 'failed')->with('domain')->get() as $md) {
+            if ($md->domain && $md->domain->cloudflare_zone_id) {
+                $md->update(['routing_status' => 'pending', 'routing_error' => null]);
+                self::dispatch(new \App\Jobs\SetupMailRouting($md->id));
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
     /** Sync every connection and make sure every Mail-enabled domain has its mail set up. */
     public static function syncCloudflare(): array
     {
@@ -85,6 +105,13 @@ class Background
                 $connection->update(['last_error' => $e->safeMessage]);
                 $out[] = "{$connection->name}: {$e->safeMessage}";
             }
+        }
+        foreach (\App\Models\MailDomain::whereIn('id', \App\Models\DnsRecord::where('type', 'MX')->where('status', '!=', 'deleted')->where('content', 'like', '%.example')->select('mail_domain_id'))->get() as $md) {
+            rescue(fn () => app(\App\Services\Mail\MailRoutingService::class)->removePlaceholderMx($md), null, true);
+        }
+        // Failed setups (e.g. a token permission added later in Cloudflare) are retried once an hour.
+        if (Cache::add('cloudflare:retry-failed', 1, 3600)) {
+            $out[] = 'Retried '.self::retryFailed().' failed setup(s)';
         }
         $out[] = 'Mail setup started for '.self::ensureMail().' domain(s)';
         $out[] = 'Fetched '.rescue(fn () => \App\Services\Mail\BuiltInMail::pull(), 0, true).' message(s) stored in Cloudflare';

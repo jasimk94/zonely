@@ -40,16 +40,16 @@ class DemoSeeder extends Seeder
         $profile = MailProviderProfile::firstOrCreate(['name' => 'Platform inbound (temporary mail)'], [
             'driver' => 'local_inbound', 'capabilities' => ['temp_mail'], 'is_active' => true,
             'credentials' => ['inbound_secret' => 'local-inbound-secret-change-me-0123456789'],
-            // Replace with the exact records supplied by your inbound processing provider.
-            'dns_records' => [['type' => 'MX', 'name' => '@', 'content' => 'inbound.mail-provider.example', 'priority' => 10, 'purpose' => 'mail_mx']],
+            // Temporary mail also arrives through Cloudflare Email Routing, which manages the MX records.
+            'dns_records' => [],
         ]);
 
         // Built-in mail server: email accounts + webmail hosted by this application.
         $builtin = MailProviderProfile::firstOrCreate(['name' => 'Built-in mail server'], [
             'driver' => 'local_mail', 'capabilities' => ['mailbox', 'forwarding', 'temp_mail'], 'is_active' => true,
             'credentials' => ['inbound_secret' => 'local-mail-inbound-secret-change-me-0123456789'],
-            // Placeholder for development only — replace with the MX host of your real mail server.
-            'dns_records' => [['type' => 'MX', 'name' => '@', 'content' => 'mx.mail-server.example', 'priority' => 10, 'purpose' => 'mail_mx']],
+            // No MX here: Cloudflare Email Routing adds and manages the MX records.
+            'dns_records' => [],
         ]);
 
         $domains = app(DomainService::class);

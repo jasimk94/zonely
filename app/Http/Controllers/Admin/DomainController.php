@@ -158,6 +158,14 @@ class DomainController extends Controller
         ]);
     }
 
+    /** The bulk pages are reached by POST only; opening them directly goes back to the list. */
+    public function bulkRedirect(): RedirectResponse
+    {
+        session()->reflash(); // keep validation errors from the confirm step
+
+        return redirect()->route('admin.domains')->with('warning', 'Select domains and a bulk action, then click Preview.');
+    }
+
     public function bulk(Request $request): RedirectResponse
     {
         $data = $this->validatedBulk($request);

@@ -81,7 +81,7 @@ class CloudflareClientContractTest extends TestCase
     public function test_errors_become_safe_messages_and_retryability(): void
     {
         $cases = [
-            [403, [['code' => 10000, 'message' => 'Authentication error']], 'lacks the required permission', false],
+            [403, [['code' => 10000, 'message' => 'Authentication error']], 'is missing the permission “Zone → DNS → Edit”', false],
             [400, [['code' => 81053, 'message' => 'An A, AAAA, or CNAME record with that host already exists.']], 'conflicting DNS record', false],
             [429, [['code' => 971, 'message' => 'Please wait']], 'rate limit', true],
             [502, [], 'temporarily unavailable', true],

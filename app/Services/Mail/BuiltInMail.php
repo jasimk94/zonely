@@ -70,6 +70,12 @@ class BuiltInMail
         if (empty($creds['inbound_secret'])) {
             $profile->update(['credentials' => $creds + ['inbound_secret' => Str::random(48)]]);
         }
+        // MX belongs to Cloudflare Email Routing: never publish an MX of our own (older demo data had one).
+        $records = (array) $profile->dns_records;
+        $clean = array_values(array_filter($records, fn ($r) => strtoupper((string) ($r['type'] ?? '')) !== 'MX'));
+        if (count($clean) !== count($records)) {
+            $profile->update(['dns_records' => $clean]);
+        }
         if (! $profile->is_active) {
             $profile->update(['is_active' => true]);
         }

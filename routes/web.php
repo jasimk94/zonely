@@ -234,6 +234,9 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/', 'store')->name('.store');
         Route::post('/bulk/preview', 'bulkPreview')->name('.bulk.preview');
         Route::post('/bulk', 'bulk')->name('.bulk');
+        // Opening these addresses directly (refresh, back button, validation redirect) returns to the list.
+        Route::get('/bulk', 'bulkRedirect')->name('.bulk.open');
+        Route::get('/bulk/preview', 'bulkRedirect')->name('.bulk.preview.open');
         Route::get('/{domain}', 'show')->name('.show');
         Route::put('/{domain}', 'update')->name('.update');
         Route::put('/{domain}/capabilities', 'capabilities')->name('.capabilities');
@@ -251,7 +254,10 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::get('/', 'index');
         Route::post('/', 'store')->name('.store');
         Route::put('/mode', 'mode')->middleware('throttle:sensitive')->name('.mode');
+        Route::post('/retry-failed', 'retryFailed')->middleware('throttle:sensitive')->name('.retry-failed');
         Route::post('/{connection}/verify', 'verify')->name('.verify');
+        Route::post('/{connection}/permissions', 'permissions')->middleware('throttle:20,1')->name('.permissions');
+        Route::put('/{connection}/token', 'updateToken')->middleware('throttle:sensitive')->name('.token');
         Route::post('/{connection}/sync', 'sync')->name('.sync');
         Route::post('/{connection}/zones', 'addZone')->name('.zones.store');
         Route::post('/{connection}/domains', 'addDomain')->middleware('throttle:sensitive')->name('.domains.store');

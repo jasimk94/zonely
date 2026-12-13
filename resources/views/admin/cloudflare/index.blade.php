@@ -27,10 +27,33 @@
                         <h2 class="card-title">{{ $c->name }}</h2>
                         <p class="text-xs text-slate-500">Token •••• · {{ $c->account_id ? 'Account '.$c->account_id : 'Account not detected yet' }} · verified {{ $c->last_verified_at?->diffForHumans() ?? 'never' }} · auto-sync</p>
                         @if ($c->last_error)<p class="text-xs text-rose-600">{{ $c->last_error }}</p>@endif
+                        @if (session('cf_permissions.connection') === $c->id)
+                            <div class="mt-3 rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs">
+                                <p class="mb-1 font-medium text-slate-700">Token permissions{{ session('cf_permissions.zone') ? ' (checked on '.session('cf_permissions.zone').')' : '' }}</p>
+                                <ul class="space-y-0.5">
+                                    @foreach (session('cf_permissions.checks') as $check)
+                                        <li class="{{ $check['ok'] ? 'text-emerald-700' : 'text-rose-700' }}">{{ $check['ok'] ? '✓' : '✕' }} {{ $check['permission'] }} — {{ $check['detail'] }}</li>
+                                    @endforeach
+                                </ul>
+                                <p class="mt-1 text-slate-500">A ✓ means Cloudflare allows reading; Cloudflare only proves “Edit” when a change is made. Add any ✕ permission to the token in Cloudflare → My Profile → API Tokens → Edit, then click “Retry failed setups”.</p>
+                            </div>
+                        @endif
                     </div>
                     <div class="flex flex-wrap items-center gap-2"><x-badge :status="$c->status" />
                         <form method="POST" action="{{ route('admin.cloudflare.sync', $c) }}">@csrf<button class="btn-primary btn-sm">Sync domains now</button></form>
                         <form method="POST" action="{{ route('admin.cloudflare.verify', $c) }}">@csrf<button class="btn-secondary btn-sm">Verify token</button></form>
+                        <form method="POST" action="{{ route('admin.cloudflare.permissions', $c) }}">@csrf<button class="btn-secondary btn-sm">Check permissions</button></form>
+                        <div x-data="{ open: {{ $errors->has('api_token') ? 'true' : 'false' }} }" class="relative">
+                            <button type="button" class="btn-ghost btn-sm" @click="open = !open">Replace token</button>
+                            <form x-show="open" x-cloak @click.outside="open = false" method="POST" action="{{ route('admin.cloudflare.token', $c) }}" class="absolute right-0 z-20 mt-2 w-80 space-y-2 rounded-lg border border-slate-200 bg-white p-4 text-sm shadow-lg">
+                                @csrf @method('PUT')
+                                <label class="label" for="token-{{ $c->id }}">New API token</label>
+                                <input id="token-{{ $c->id }}" name="api_token" type="password" class="input font-mono" autocomplete="off" required minlength="20">
+                                @error('api_token')<p class="error">{{ $message }}</p>@enderror
+                                <p class="text-xs text-slate-500">Stored encrypted. The app verifies it, syncs your zones and runs every failed setup again. (If you only edit the permissions of the current token in Cloudflare, you do not need to replace it: click “Retry failed setups”.)</p>
+                                <button class="btn-primary btn-sm w-full">Save token</button>
+                            </form>
+                        </div>
                         <div x-data="{ open: false, typed: '' }" class="relative">
                             <button type="button" class="btn-ghost btn-sm text-rose-600" @click="open = !open">Delete</button>
                             <form x-show="open" x-cloak @click.outside="open = false" method="POST" action="{{ route('admin.cloudflare.destroy', $c) }}" class="absolute right-0 z-20 mt-2 w-72 space-y-2 rounded-lg border border-rose-200 bg-white p-4 text-sm shadow-lg">
@@ -92,7 +115,7 @@
         <div class="card card-body space-y-2 text-sm text-slate-600">
             <h3 class="font-semibold text-slate-900">How to create the token</h3>
             <ol class="list-decimal space-y-1 pl-5">
-                <li>Cloudflare → My Profile → <strong>API Tokens</strong> → Create Token → <strong>Create Custom Token</strong>.</li>
+                <li>Open <a href="https://dash.cloudflare.com/profile/api-tokens" target="_blank" rel="noopener" class="font-medium text-brand underline">Cloudflare → My Profile → API Tokens</a> → Create Token → <strong>Create Custom Token</strong>. To fix an existing token, click <strong>Edit</strong> next to it instead; the token value stays the same.</li>
                 <li>Add these permissions:
                     <ul class="mt-1 list-disc pl-5 text-xs">
                         <li>Zone → Zone → Edit (to add or delete domains; Read is enough otherwise)</li>
@@ -100,12 +123,14 @@
                         <li>Zone → Email Routing Rules → Edit</li>
                         <li>Zone → Zone Settings → Edit</li>
                         <li>Account → Workers Scripts → Edit</li>
+                        <li>Account → Workers KV Storage → Edit (incoming mail when the site is not public, e.g. local PC)</li>
                     </ul>
                 </li>
                 <li>Zone Resources: <em>All zones</em> (or the zones you sell). Account Resources: your account.</li>
                 <li>Create, copy the token and paste it here. It is stored encrypted and never shown again.</li>
             </ol>
-            <p class="text-xs text-slate-500">The last three permissions let the built-in mail server receive email for your domains automatically (Cloudflare Email Routing). Only Zone Read and DNS Edit are needed for domains alone.</p>
+            <form method="POST" action="{{ route('admin.cloudflare.retry-failed') }}" class="pt-1">@csrf<button class="btn-secondary btn-sm w-full">Retry failed setups (domains &amp; mail)</button></form>
+            <p class="text-xs text-slate-500">The last four permissions let the built-in mail server receive email for your domains automatically (Cloudflare Email Routing). Customer domains need Zone → DNS → Edit; without it their setup fails with “rejected the API token”.</p>
         </div>
     </div>
 </div>

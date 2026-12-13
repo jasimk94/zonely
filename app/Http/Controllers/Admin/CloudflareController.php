@@ -105,6 +105,8 @@ class CloudflareController extends Controller
     {
         $data = $request->validate(['mode' => 'required|in:real,test']);
         \App\Services\Cloudflare\CloudflareSettings::setMode($data['mode']);
+        // Old test results (e.g. simulated nameservers) no longer apply.
+        Domain::pluck('id')->each(fn ($id) => \Illuminate\Support\Facades\Cache::forget('domain-health:'.$id));
         $this->audit->log('cloudflare.mode_changed', null, ['mode' => $data['mode']]);
         if ($data['mode'] === 'test') {
             return back()->with('warning', 'Test mode on: nothing is sent to Cloudflare.');
@@ -122,5 +124,46 @@ class CloudflareController extends Controller
         }
 
         return back()->with($errors ? 'warning' : 'success', 'Real Cloudflare mode on. '.$synced.' zone(s) loaded from Cloudflare with their real nameservers.'.($errors ? ' Problems: '.implode(' ', $errors) : ''));
+    }
+
+    /** Shows which token permissions work, probing one zone of this connection. */
+    public function permissions(CloudflareConnection $connection): RedirectResponse
+    {
+        if (config('services.cloudflare.driver') === 'fake') {
+            return back()->with('warning', 'Test mode: switch to Real Cloudflare to check the token.');
+        }
+        $zone = $connection->zones()->where('zone_id', 'not like', 'local-%')->orderBy('name')->first();
+        $client = app(\App\Services\Dns\DnsProviderFactory::class)->client($connection);
+
+        return back()->with('cf_permissions', [
+            'connection' => $connection->id,
+            'zone' => $zone?->name,
+            'checks' => $client->checkPermissions($zone?->zone_id),
+        ]);
+    }
+
+    /** Replace the API token (e.g. one with more permissions), then sync and retry everything that failed. */
+    public function updateToken(Request $request, CloudflareConnection $connection): RedirectResponse
+    {
+        $data = $request->validate(['api_token' => 'required|string|min:20|max:255']);
+        $connection->update(['api_token' => trim($data['api_token']), 'status' => 'pending', 'last_error' => null]);
+        $this->audit->log('cloudflare.token_replaced', $connection);
+        if (! $this->service->verify($connection)) {
+            return back()->withErrors(['api_token' => 'Cloudflare did not accept the new token: '.$connection->last_error]);
+        }
+        try {
+            [$zones] = $this->service->syncAndImport($connection, $request->user());
+        } catch (\App\Exceptions\ProviderException $e) {
+            return back()->with('warning', 'Token saved, but syncing failed: '.$e->safeMessage);
+        }
+        $retried = Background::retryFailed();
+
+        return back()->with('success', "Token replaced. {$zones} zone(s) synced; setup started again for {$retried} failed item(s).");
+    }
+
+    /** Retry every failed customer domain and mail setup (after fixing the token). */
+    public function retryFailed(): RedirectResponse
+    {
+        return back()->with('success', 'Setup started again for '.Background::retryFailed().' failed item(s).');
     }
 }

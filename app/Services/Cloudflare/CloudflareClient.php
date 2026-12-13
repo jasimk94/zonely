@@ -174,7 +174,9 @@ class CloudflareClient
 
         $isMail = str_contains($path, '/email/routing') || str_contains($path, '/workers/') || str_contains($path, '/storage/kv/');
         $isZone = $path === '/zones' || preg_match('#^/zones/[^/]+(/activation_check)?$#', $path) === 1 || $path === '/accounts';
+        $needs = self::permissionFor($path);
         $safe = match (true) {
+            ($status === 401 || $status === 403) && $needs !== null => 'Cloudflare refused: the API token is missing the permission “'.$needs.'”'.(str_starts_with($needs, 'Account') ? ' (and Account Resources must include your account)' : ' for this zone').'. Edit the token in Cloudflare (My Profile → API Tokens), add it, then click “Retry”. Admin → Cloudflare → “Check permissions” shows what is missing.',
             ($status === 401 || $status === 403) && $isMail => 'Cloudflare refused the mail setup: the API token needs the Email Routing Rules, Zone Settings, Workers Scripts and Workers KV Storage permissions.',
             ($status === 401 || $status === 403) && $isZone => 'Cloudflare refused: to add or delete domains the API token needs the Zone → Zone → Edit permission (and Account read access).',
             $status === 401, $status === 403 => 'Cloudflare rejected the API token or it lacks the required permission.',
@@ -190,6 +192,53 @@ class CloudflareClient
         };
 
         throw new ProviderException('cloudflare', $safe, $status === 429 || $status >= 500, $status, null, "Cloudflare {$status}: {$errors}");
+    }
+
+    /** The token permission an API path needs to be changed, as shown in the Cloudflare dashboard. */
+    public static function permissionFor(string $path): ?string
+    {
+        return match (true) {
+            str_contains($path, '/dns_records') => 'Zone → DNS → Edit',
+            str_contains($path, '/email/routing/rules') => 'Zone → Email Routing Rules → Edit',
+            str_contains($path, '/email/routing') => 'Zone → Zone Settings → Edit',
+            str_contains($path, '/workers/scripts') => 'Account → Workers Scripts → Edit',
+            str_contains($path, '/storage/kv') => 'Account → Workers KV Storage → Edit',
+            $path === '/zones' || str_contains($path, '/activation_check') || preg_match('#^/zones/[^/]+$#', $path) === 1 => 'Zone → Zone → Edit',
+            default => null,
+        };
+    }
+
+    /**
+     * Reads one endpoint per permission so the admin can see which permissions the token lacks.
+     * Read access is a good sign but Cloudflare only proves "Edit" when a change is made.
+     *
+     * @return list<array{permission:string,ok:bool,detail:string}>
+     */
+    public function checkPermissions(?string $zoneId): array
+    {
+        $probe = function (string $permission, string $path) {
+            try {
+                $this->get($path);
+
+                return ['permission' => $permission, 'ok' => true, 'detail' => 'Allowed'];
+            } catch (ProviderException $e) {
+                return ['permission' => $permission, 'ok' => false, 'detail' => in_array($e->httpStatus, [401, 403], true) ? 'Missing' : $e->safeMessage];
+            }
+        };
+        $out = [$probe('Zone → Zone (read)', '/zones')];
+        if ($zoneId) {
+            $out[] = $probe('Zone → DNS → Edit', "/zones/{$zoneId}/dns_records");
+            $out[] = $probe('Zone → Zone Settings → Edit (Email Routing on/off)', "/zones/{$zoneId}/email/routing");
+            $out[] = $probe('Zone → Email Routing Rules → Edit', "/zones/{$zoneId}/email/routing/rules");
+        }
+        if ($this->accountId) {
+            $out[] = $probe('Account → Workers Scripts → Edit', "/accounts/{$this->accountId}/workers/scripts");
+            $out[] = $probe('Account → Workers KV Storage → Edit', "/accounts/{$this->accountId}/storage/kv/namespaces");
+        } else {
+            $out[] = ['permission' => 'Account access', 'ok' => false, 'detail' => 'Account id not known yet: add your account under Account Resources, then sync.'];
+        }
+
+        return $out;
     }
 
     /* ---------------------------------------------------------------- Email Routing + Worker (built-in mail) */
