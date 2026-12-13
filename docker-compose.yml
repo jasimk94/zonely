@@ -1,0 +1,100 @@
+# Zonely - run the whole stack locally (PostgreSQL + Redis + app + queue + scheduler + Mailpit).
+#   docker compose up --build        then open http://localhost:8000  (mail viewer: http://localhost:8025)
+#   docker compose down              stop        |   docker compose down -v   stop AND delete all data
+name: zonely
+
+x-app: &app
+  build: .
+  image: zonely-local
+  restart: unless-stopped
+  environment: &env
+    APP_NAME: Zonely
+    APP_ENV: local
+    APP_DEBUG: "true"
+    APP_URL: http://localhost:${APP_PORT:-8000}
+    LOG_CHANNEL: stack
+    LOG_STACK: single
+    LOG_LEVEL: debug
+    DB_CONNECTION: pgsql
+    DB_HOST: postgres
+    DB_PORT: "5432"
+    DB_DATABASE: zonely
+    DB_USERNAME: zonely
+    DB_PASSWORD: secret
+    REDIS_CLIENT: phpredis
+    REDIS_HOST: redis
+    REDIS_PORT: "6379"
+    QUEUE_CONNECTION: redis
+    CACHE_STORE: redis
+    SESSION_DRIVER: database
+    MAIL_MAILER: smtp
+    MAIL_HOST: mailpit
+    MAIL_PORT: "1025"
+    MAIL_FROM_ADDRESS: no-reply@zonely.local
+    CLOUDFLARE_DRIVER: fake        # no real DNS changes
+    DNS_RESOLVER_DRIVER: fake
+    BKASH_DRIVER: fake             # built-in payment simulator; set bkash + sandbox keys to test real bKash
+  volumes:
+    - storage:/var/www/html/storage
+
+services:
+  app:
+    <<: *app
+    command: serve
+    ports:
+      - "${APP_PORT:-8000}:8000"
+    depends_on:
+      postgres: { condition: service_healthy }
+      redis: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://localhost:8000/up"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+      start_period: 30s
+
+  queue:
+    <<: *app
+    command: queue
+    depends_on:
+      app: { condition: service_healthy }
+
+  scheduler:
+    <<: *app
+    command: scheduler
+    depends_on:
+      app: { condition: service_healthy }
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: zonely
+      POSTGRES_USER: zonely
+      POSTGRES_PASSWORD: secret
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U zonely -d zonely"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  mailpit:
+    image: axllent/mailpit:latest
+    restart: unless-stopped
+    ports:
+      - "${MAIL_UI_PORT:-8025}:8025"
+
+volumes:
+  pgdata:
+  storage:
