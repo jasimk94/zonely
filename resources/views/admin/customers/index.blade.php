@@ -10,11 +10,16 @@
             <select name="status" class="input sm:w-40" aria-label="Status"><option value="">Any status</option>@foreach (['active', 'suspended', 'pending_deletion'] as $s)<option @selected(request('status') === $s)>{{ $s }}</option>@endforeach</select>
             <button class="btn-secondary">Filter</button>
         </form>
+        @php $canManage = auth()->user()->hasPermission('customers.manage'); @endphp
+        @if ($canManage)
+            @include('admin.services._bulk-bar', ['formId' => 'bulk-customers', 'action' => route('admin.customers.bulk'), 'actions' => ['suspend' => 'Suspend accounts', 'reactivate' => 'Reactivate accounts']])
+        @endif
         <div class="table-wrap"><table class="table" data-stack>
-            <thead><tr><th>User</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
+            <thead><tr>@if ($canManage)<th class="w-8"><input type="checkbox" aria-label="Select all" onclick="document.querySelectorAll('input[form=bulk-customers]').forEach(c => c.checked = this.checked); this.dispatchEvent(new Event('change', {bubbles: true}))"></th>@endif<th>User</th><th>Role</th><th>Status</th><th>Joined</th></tr></thead>
             <tbody class="divide-y divide-slate-100">
             @foreach ($users as $u)
                 <tr>
+                    @if ($canManage)<td>@unless ($u->id === auth()->id() || $u->isSuperAdmin())<input type="checkbox" name="ids[]" value="{{ $u->id }}" form="bulk-customers" aria-label="Select {{ $u->email }}">@endunless</td>@endif
                     <td data-label="User"><a href="{{ route('admin.customers.show', $u) }}" class="font-medium">{{ $u->name }}</a><span class="block text-xs text-slate-500">{{ $u->email }}</span></td>
                     <td data-label="Role">{{ str_replace('_', ' ', $u->role) }}</td>
                     <td data-label="Status"><x-badge :status="$u->status" /></td>

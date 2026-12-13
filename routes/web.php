@@ -209,6 +209,8 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
     Route::middleware('permission:customers.view')->group(function () {
         Route::get('/customers', [Admin\CustomerController::class, 'index'])->name('.customers');
         Route::get('/customers/{user}', [Admin\CustomerController::class, 'show'])->name('.customers.show');
+        Route::get('/customer-domains', [Admin\BulkServiceController::class, 'subdomains'])->name('.subdomains');
+        Route::get('/email-accounts', [Admin\BulkServiceController::class, 'mailboxes'])->name('.mailboxes');
     });
     Route::middleware('permission:customers.manage')->group(function () {
         Route::post('/customers', [Admin\CustomerController::class, 'store'])->name('.customers.store');
@@ -218,6 +220,9 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/customers/{user}/plan', [Admin\CustomerController::class, 'assignPlan'])->name('.customers.plan');
         Route::post('/customers/{user}/wallet', [Admin\CustomerController::class, 'adjustWallet'])->middleware(['permission:billing.manage', 'throttle:sensitive'])->name('.customers.wallet');
         Route::post('/subdomains/{subdomain}/{action}', [Admin\CustomerController::class, 'subdomainAction'])->whereIn('action', ['suspend', 'resume', 'delete'])->name('.subdomains.action');
+        Route::post('/customers-bulk', [Admin\BulkServiceController::class, 'bulkCustomers'])->middleware('throttle:sensitive')->name('.customers.bulk');
+        Route::post('/subdomains-bulk', [Admin\BulkServiceController::class, 'bulkSubdomains'])->middleware('throttle:sensitive')->name('.subdomains.bulk');
+        Route::post('/mailboxes-bulk', [Admin\BulkServiceController::class, 'bulkMailboxes'])->middleware('throttle:sensitive')->name('.mailboxes.bulk');
         Route::post('/mailboxes/{mailbox}/{action}', [Admin\CustomerController::class, 'mailboxAction'])->whereIn('action', ['suspend', 'resume', 'delete'])->name('.mailboxes.action');
     });
 

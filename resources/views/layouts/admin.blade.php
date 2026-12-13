@@ -6,7 +6,7 @@
     $u = auth()->user();
     $nav = [
         'Overview' => [['admin', 'Service health', 'admin.access']],
-        'People' => [['admin.customers', 'Customers & staff', 'customers.view']],
+        'People' => [['admin.customers', 'Customers & staff', 'customers.view'], ['admin.subdomains', 'Customer domains', 'customers.view'], ['admin.mailboxes', 'Email accounts', 'customers.view']],
         'Domains & DNS' => [['admin.domains', 'Domain inventory', 'domains.manage'], ['admin.cloudflare', 'Cloudflare connections', 'cloudflare.manage'], ['admin.dns', 'DNS records & history', 'audit.view']],
         'Mail' => [['admin.mail-server', 'Mail server', 'mail.manage'], ['admin.temp-mail', 'Temporary mail policy', 'mail.manage']],
         'Billing' => [['admin.plans', 'Plans & limits', 'plans.manage'], ['admin.coupons', 'Coupons', 'plans.manage'], ['admin.subscriptions', 'Subscriptions', 'billing.manage'], ['admin.orders', 'Orders', 'billing.manage'], ['admin.payments', 'Payments & reconciliation', 'billing.manage'], ['admin.payment-events', 'bKash events', 'billing.manage'], ['admin.invoices', 'Invoices', 'billing.manage']],
