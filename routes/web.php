@@ -43,6 +43,10 @@ Route::delete('/temp-mail/inbox/{token}', [PublicTempMailController::class, 'des
 Route::match(['get', 'post'], '/payments/callback/{gateway}', PaymentCallbackController::class)
     ->middleware('throttle:payment-callbacks')->name('payments.callback');
 
+// bKash Checkout (popup) product: our page that opens the bKash checkout.js window.
+Route::get('/payments/bkash/checkout/{paymentId}', [\App\Http\Controllers\BkashCheckoutController::class, 'show'])
+    ->middleware(['auth', 'throttle:payment-callbacks'])->name('payments.bkash.checkout');
+
 // Local payment simulator (only when the fake driver is configured).
 Route::get('/fake-gateway/{id}', [FakeGatewayController::class, 'show'])->name('fake-gateway.show');
 Route::post('/fake-gateway/{id}', [FakeGatewayController::class, 'decide'])->name('fake-gateway.decide');

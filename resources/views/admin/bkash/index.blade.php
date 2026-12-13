@@ -1,7 +1,7 @@
 @extends('layouts.admin')
 @section('title', 'bKash payment API')
 @section('content')
-<x-page-header title="bKash payment API" eyebrow="System" subtitle="Credentials for bKash Tokenized Checkout. Customers pay with bKash for wallet top-ups, domains, email and plans." />
+<x-page-header title="bKash payment API" eyebrow="System" subtitle="Credentials for bKash Tokenized Checkout or Checkout (popup). Customers pay with bKash for wallet top-ups, domains, email and plans." />
 
 @php
     $sourceLabel = ['admin' => 'bKash ('.($bkash['mode'] === 'live' ? 'Live' : 'Sandbox').')', 'env' => 'bKash (.env file)', 'simulator' => 'Test simulator'][$source];
@@ -19,7 +19,7 @@
 @error('test')<div class="mb-6 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800">{{ $message }}</div>@enderror
 
 <div class="grid gap-6 lg:grid-cols-3">
-    <form method="POST" action="{{ route('admin.bkash.update') }}" class="card lg:col-span-2" x-data="{ mode: @js(old('mode', $bkash['mode'])), adv: {{ $bkash['base_url'] ? 'true' : 'false' }} }">
+    <form method="POST" action="{{ route('admin.bkash.update') }}" class="card lg:col-span-2" x-data="{ mode: @js(old('mode', $bkash['mode'])), product: @js(old('product', $bkash['product'])), urls: @js($productBaseUrls), adv: {{ $bkash['base_url'] ? 'true' : 'false' }} }">
         @csrf @method('PUT')
         <div class="card-header"><h2 class="card-title">API credentials</h2></div>
         <div class="card-body space-y-5">
@@ -30,12 +30,25 @@
                 <span class="text-xs text-slate-500">When on, every bKash payment uses the values below instead of the .env file.</span></span>
             </label>
             <div>
+                <span class="label">bKash API product</span>
+                <div class="grid gap-2 sm:grid-cols-2">
+                    @foreach ($products as $v => [$t, $h])
+                        <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 has-[:checked]:border-brand has-[:checked]:bg-slate-50">
+                            <input type="radio" name="product" value="{{ $v }}" x-model="product" @checked(old('product', $bkash['product']) === $v) class="mt-0.5">
+                            <span><span class="block text-sm font-medium">{{ $t }}</span><span class="text-xs text-slate-500">{{ $h }}</span></span>
+                        </label>
+                    @endforeach
+                </div>
+                <p class="hint">Pick the product bKash enabled for your merchant account. The credentials are different for each product.</p>
+                @error('product')<p class="error">{{ $message }}</p>@enderror
+            </div>
+            <div>
                 <span class="label">Mode</span>
                 <div class="grid gap-2 sm:grid-cols-2">
                     @foreach (['sandbox' => ['Sandbox', 'Testing with bKash test wallets'], 'live' => ['Live', 'Real customer payments']] as $v => [$t, $h])
                         <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 has-[:checked]:border-brand has-[:checked]:bg-slate-50">
                             <input type="radio" name="mode" value="{{ $v }}" x-model="mode" @checked(old('mode', $bkash['mode']) === $v) class="mt-0.5">
-                            <span><span class="block text-sm font-medium">{{ $t }}</span><span class="text-xs text-slate-500">{{ $h }}</span><span class="mt-1 block break-all font-mono text-[11px] text-slate-400">{{ $baseUrls[$v] }}</span></span>
+                            <span><span class="block text-sm font-medium">{{ $t }}</span><span class="text-xs text-slate-500">{{ $h }}</span><span class="mt-1 block break-all font-mono text-[11px] text-slate-400" x-text="urls[product]['{{ $v }}']">{{ $productBaseUrls[old('product', $bkash['product'])][$v] }}</span></span>
                         </label>
                     @endforeach
                 </div>

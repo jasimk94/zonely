@@ -17,6 +17,13 @@ return [
             'username' => env('BKASH_USERNAME'),
             'password' => env('BKASH_PASSWORD'),
             'timeout' => 30,
+            // tokenized = Tokenized Checkout (bKash hosted page, bkashURL redirect)
+            // checkout  = Checkout (bKash popup via checkout.js on our page)
+            'product' => env('BKASH_PRODUCT', 'tokenized'),
+            'script_urls' => [
+                'sandbox' => env('BKASH_SCRIPT_URL_SANDBOX', 'https://scripts.sandbox.bka.sh/versions/1.2.0-beta/checkout/bKash-checkout-sandbox.js'),
+                'live' => env('BKASH_SCRIPT_URL_LIVE', 'https://scripts.pay.bka.sh/versions/1.2.0-beta/checkout/bKash-checkout.js'),
+            ],
             'paths' => [
                 'grant' => env('BKASH_PATH_GRANT', '/tokenized/checkout/token/grant'),
                 'refresh' => env('BKASH_PATH_REFRESH', '/tokenized/checkout/token/refresh'),

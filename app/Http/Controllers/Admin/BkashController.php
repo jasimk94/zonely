@@ -22,6 +22,8 @@ class BkashController extends Controller
             'bkash' => BkashSettings::get(),
             'source' => BkashSettings::activeSource(),
             'baseUrls' => BkashSettings::BASE_URLS,
+            'productBaseUrls' => BkashSettings::PRODUCT_BASE_URLS,
+            'products' => BkashSettings::PRODUCTS,
             'callbackUrl' => route('payments.callback', 'bkash'),
         ]);
     }
@@ -32,6 +34,7 @@ class BkashController extends Controller
         $data = $request->validate([
             'enabled' => 'nullable|boolean',
             'mode' => 'required|in:sandbox,live',
+            'product' => 'nullable|in:tokenized,checkout',
             'app_key' => 'required_if:enabled,1|nullable|string|max:255',
             'app_secret' => ($request->boolean('enabled') && ! $current['has_app_secret'] ? 'required' : 'nullable').'|string|max:255',
             'username' => 'required_if:enabled,1|nullable|string|max:255',
@@ -41,7 +44,7 @@ class BkashController extends Controller
 
         BkashSettings::save($data, $data['app_secret'] ?? null, $data['password'] ?? null);
         $this->audit->log('settings.bkash_updated', null, [
-            'enabled' => (bool) ($data['enabled'] ?? false), 'mode' => $data['mode'],
+            'enabled' => (bool) ($data['enabled'] ?? false), 'mode' => $data['mode'], 'product' => BkashSettings::product($data['product'] ?? null),
             'secret_changed' => ! empty($data['app_secret']), 'password_changed' => ! empty($data['password']),
         ]);
 

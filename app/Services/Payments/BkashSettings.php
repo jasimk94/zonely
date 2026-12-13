@@ -7,7 +7,7 @@ use Illuminate\Support\Facades\Crypt;
 use Throwable;
 
 /**
- * bKash Tokenized Checkout credentials managed in Admin → Payments → bKash. The app secret and the
+ * bKash credentials (Tokenized Checkout or Checkout popup) managed in Admin → Payments → bKash. The app secret and the
  * password are stored encrypted (APP_KEY) and never sent back to the browser. When the admin turns
  * bKash on here, these settings replace the BKASH_* values from .env.
  */
@@ -15,10 +15,30 @@ class BkashSettings
 {
     public const KEY = 'bkash';
 
-    public const BASE_URLS = [
-        'sandbox' => 'https://tokenized.sandbox.bka.sh/v1.2.0-beta',
-        'live' => 'https://tokenized.pay.bka.sh/v1.2.0-beta',
+    /** Standard API base URLs per bKash product and mode. Confirm with bKash during onboarding. */
+    public const PRODUCT_BASE_URLS = [
+        'tokenized' => [
+            'sandbox' => 'https://tokenized.sandbox.bka.sh/v1.2.0-beta',
+            'live' => 'https://tokenized.pay.bka.sh/v1.2.0-beta',
+        ],
+        'checkout' => [
+            'sandbox' => 'https://checkout.sandbox.bka.sh/v1.2.0-beta',
+            'live' => 'https://checkout.pay.bka.sh/v1.2.0-beta',
+        ],
     ];
+
+    public const PRODUCTS = [
+        'tokenized' => ['Tokenized Checkout', 'Customer is sent to the bKash payment page and comes back automatically.'],
+        'checkout' => ['Checkout (popup)', 'bKash payment window opens on this site (checkout.js).'],
+    ];
+
+    /** Kept for older callers: Tokenized Checkout URLs. */
+    public const BASE_URLS = self::PRODUCT_BASE_URLS['tokenized'];
+
+    public static function product(?string $value): string
+    {
+        return $value === 'checkout' ? 'checkout' : 'tokenized';
+    }
 
     public static function raw(): array
     {
@@ -33,6 +53,7 @@ class BkashSettings
         return [
             'enabled' => (bool) ($s['enabled'] ?? false),
             'mode' => in_array($s['mode'] ?? null, ['sandbox', 'live'], true) ? $s['mode'] : 'sandbox',
+            'product' => self::product($s['product'] ?? null),
             'base_url' => (string) ($s['base_url'] ?? ''),
             'app_key' => (string) ($s['app_key'] ?? ''),
             'username' => (string) ($s['username'] ?? ''),
@@ -49,6 +70,7 @@ class BkashSettings
         $value = [
             'enabled' => (bool) ($data['enabled'] ?? false),
             'mode' => $data['mode'] === 'live' ? 'live' : 'sandbox',
+            'product' => self::product($data['product'] ?? null),
             'base_url' => rtrim(trim((string) ($data['base_url'] ?? '')), '/'),
             'app_key' => trim((string) ($data['app_key'] ?? '')),
             'username' => trim((string) ($data['username'] ?? '')),
@@ -87,10 +109,13 @@ class BkashSettings
         $s = self::raw();
         $base = config('payments.gateways.bkash');
         $mode = ($s['mode'] ?? 'sandbox') === 'live' ? 'live' : 'sandbox';
+        $product = self::product($s['product'] ?? null);
 
         return array_merge($base, [
             'driver' => 'bkash',
-            'base_url' => ($s['base_url'] ?? '') !== '' ? $s['base_url'] : self::BASE_URLS[$mode],
+            'mode' => $mode,
+            'product' => $product,
+            'base_url' => ($s['base_url'] ?? '') !== '' ? $s['base_url'] : self::PRODUCT_BASE_URLS[$product][$mode],
             'app_key' => $s['app_key'] ?? null,
             'app_secret' => ! empty($s['app_secret']) ? Crypt::decryptString($s['app_secret']) : null,
             'username' => $s['username'] ?? null,
