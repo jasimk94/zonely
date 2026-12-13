@@ -437,6 +437,7 @@ Notes:
      - **Zone → Email Routing Rules → Edit** (for automatic mail setup)
      - **Zone → Zone Settings → Edit** (to turn Email Routing on)
      - **Account → Workers Scripts → Edit** (to deploy the mail Worker)
+     - **Account → Workers KV Storage → Edit** (lets incoming mail work even when the site is not public, e.g. on a local PC)
    - Account resources: **Include → your account**.
    - Zone resources: **Include → All zones from an account** (needed to add new domains from the admin panel), or **Specific zone(s)**.
    - (Optional) **Client IP Address Filtering**: your server's outgoing IP.

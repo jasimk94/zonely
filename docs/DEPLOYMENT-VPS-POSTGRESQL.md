@@ -398,7 +398,7 @@ The endpoint verifies the HMAC signature on every message, and always answers `2
 
 1. Add each parent domain to your Cloudflare account, and set its nameservers **at the registrar** to the two Cloudflare nameservers. Wait until the zone shows **Active**.
 2. Create a token: **My Profile → API Tokens → Create Token → Custom**.
-   - Permissions: **Zone → Zone → Edit** (to add and delete domains from the admin panel; Read if you never will), **Zone → DNS → Edit**, **Zone → Email Routing Rules → Edit**, **Zone → Zone Settings → Edit**, **Account → Workers Scripts → Edit**.
+   - Permissions: **Zone → Zone → Edit** (to add and delete domains from the admin panel; Read if you never will), **Zone → DNS → Edit**, **Zone → Email Routing Rules → Edit**, **Zone → Zone Settings → Edit**, **Account → Workers Scripts → Edit**, **Account → Workers KV Storage → Edit**.
    - Account resources: your account. Zone resources: your zones.
    - Optional: restrict the token to your VPS IP (`203.0.113.10`).
 3. Admin → **Cloudflare** → paste the token → **Connect**. All zones are added as domains (services OFF until you switch them on); a sync every 15 minutes adds new zones, or click **Sync domains now**.

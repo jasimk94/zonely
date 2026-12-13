@@ -89,7 +89,9 @@ The demo customer has a Business plan, BDT 2,500 wallet balance, 3 domains and 2
   - `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME` and `BKASH_PASSWORD`
 
   Then restart. Easier: leave the file alone and enter the sandbox credentials in **Admin → bKash payment API**, where you can also choose the product (**Tokenized Checkout** or **Checkout (popup)**; for Checkout use base URL `https://checkout.sandbox.bka.sh/v1.2.0-beta`, filled in automatically on that page).
-- **Cloudflare (real):** set `CLOUDFLARE_DRIVER: cloudflare` in `docker-compose.yml`, restart, then connect a token in Admin → Cloudflare. From there you can add a domain to Cloudflare, see its nameservers, test it and delete it.
+- **Cloudflare:** real by default. Connect your API token in Admin → Cloudflare; the zones and their **real** nameservers are loaded. The banner on that page switches between **Real** and **Test** mode (test mode simulates everything and shows fake nameservers `ada/bob.ns.cloudflare.com`).
+- **Incoming mail on a local PC:** Cloudflare cannot reach `http://localhost`, so the mail Worker stores each message in Cloudflare (Workers KV) and the app fetches it every minute and whenever a mailbox is opened. The API token needs **Account → Workers KV Storage → Edit** for this. Once the site has a public https address, enter it on Admin → Mail server and mail is pushed straight to the site instead.
+- **New customer names** point to `SUBDOMAIN_DEFAULT_TARGET` if set, else the domain's own default target, else the site's public host, else the parent domain. Customers can change it in their DNS tab.
 
 ### A6. Daily commands
 
