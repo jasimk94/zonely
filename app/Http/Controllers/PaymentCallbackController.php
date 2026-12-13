@@ -15,16 +15,14 @@ class PaymentCallbackController extends Controller
         $payment = $checkout->handleCallback($gateway, $request->only(['paymentID', 'status', 'signature']), $request->ip());
 
         if (! $payment) {
-            return redirect()->route('dashboard.billing')->withErrors(['general' => 'We could not match this payment. If you were charged, contact support.']);
+            return redirect()->route('dashboard.billing.payment-result.unknown');
         }
-        $order = $payment->order;
 
-        return match ($payment->status) {
-            'completed' => redirect()->route('dashboard.billing.order.show', $order)->with('success', 'Payment verified. Your subscription is active.'),
-            'pending' => redirect()->route('dashboard.billing.order.show', $order)->with('warning', 'Your payment is being verified. This page will update shortly.'),
-            'mismatch' => redirect()->route('dashboard.billing.order.show', $order)->withErrors(['general' => 'We could not verify this payment automatically. Our team has been notified.']),
-            'cancelled' => redirect()->route('dashboard.billing.order.show', $order)->with('warning', 'Payment cancelled. You can try again.'),
-            default => redirect()->route('dashboard.billing.order.show', $order)->withErrors(['general' => 'Payment failed: '.($payment->failure_reason ?: 'declined').'.']),
-        };
+        // One result page per outcome: success, pending, cancelled, failed, review, duplicate.
+        return redirect()->route('dashboard.billing.payment-result', array_filter([
+            'order' => $payment->order,
+            'payment' => $payment->id,
+            'duplicate' => $checkout->lastCallbackWasReplay ? 1 : null,
+        ]));
     }
 }

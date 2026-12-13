@@ -119,6 +119,8 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')-
         Route::post('/checkout/{plan}', 'placeOrder')->middleware('throttle:sensitive')->name('.order');
         Route::post('/orders/{order}/pay', 'pay')->middleware('throttle:sensitive')->name('.pay');
         Route::post('/orders/{order}/pay-wallet', 'payWithWallet')->middleware('throttle:sensitive')->name('.pay-wallet');
+        Route::get('/payment-result/unknown', 'paymentUnknown')->name('.payment-result.unknown');
+        Route::get('/payment-result/{order}', 'paymentResult')->name('.payment-result');
         Route::get('/orders/{order}', 'order')->name('.order.show');
         Route::post('/subscription/cancel', 'cancel')->name('.cancel');
         Route::post('/subscription/resume', 'resume')->name('.resume');

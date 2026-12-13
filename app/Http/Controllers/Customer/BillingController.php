@@ -111,6 +111,36 @@ class BillingController extends Controller
         return view('customer.billing.order', ['order' => $order->load('plan', 'payments', 'invoice')]);
     }
 
+    /** Result page after bKash: success, pending, cancelled, failed, under review or duplicate. */
+    public function paymentResult(Request $request, Order $order): View
+    {
+        $this->authorize('view', $order);
+        $order->load('plan', 'payments');
+        $payment = $order->payments->firstWhere('id', $request->integer('payment')) ?? $order->payments->sortByDesc('id')->first();
+        $duplicate = $request->boolean('duplicate');
+        // Still pending: ask bKash again (at most every 15 s) so the page can move on by itself.
+        if ($payment && in_array($payment->status, ['pending', 'initiated'], true) && $payment->gateway_payment_id
+            && \Illuminate\Support\Facades\Cache::add('payment-requery:'.$payment->id, 1, 15)) {
+            $payment = rescue(fn () => $this->checkout->reconcile($payment), $payment, false);
+        }
+        $state = match (true) {
+            $payment === null => 'unknown',
+            $duplicate && in_array($payment->status, ['completed', 'refunded'], true) => 'duplicate',
+            $payment->status === 'completed' => 'success',
+            $payment->status === 'pending', $payment->status === 'initiated' => 'pending',
+            $payment->status === 'cancelled' => 'cancelled',
+            $payment->status === 'mismatch' => 'review',
+            default => 'failed',
+        };
+
+        return view('customer.billing.payment-result', compact('order', 'payment', 'state', 'duplicate'));
+    }
+
+    public function paymentUnknown(): View
+    {
+        return view('customer.billing.payment-result', ['order' => null, 'payment' => null, 'state' => 'unknown', 'duplicate' => false]);
+    }
+
     public function cancel(Request $request, SubscriptionService $subscriptions): RedirectResponse
     {
         $sub = $this->entitlements->subscription($request->user());

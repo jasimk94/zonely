@@ -140,8 +140,12 @@ class CheckoutService
      * Handle a gateway callback. Returns the payment (possibly unchanged) for redirect messaging.
      * Duplicate/replayed callbacks are recorded once and never activate twice.
      */
+    /** Set by handleCallback when the same callback had already been processed (duplicate). */
+    public bool $lastCallbackWasReplay = false;
+
     public function handleCallback(string $gatewayName, array $params, ?string $ip = null): ?Payment
     {
+        $this->lastCallbackWasReplay = false;
         $paymentId = (string) ($params['paymentID'] ?? '');
         $status = (string) ($params['status'] ?? '');
         if ($paymentId === '' || ! in_array($status, ['success', 'failure', 'cancel'], true)) {
@@ -160,6 +164,8 @@ class CheckoutService
             ]));
         } catch (UniqueConstraintViolationException) {
             // Replay: already handled; report current state without re-processing.
+            $this->lastCallbackWasReplay = true;
+
             return $payment?->refresh();
         }
 

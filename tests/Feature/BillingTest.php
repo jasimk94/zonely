@@ -44,7 +44,7 @@ class BillingTest extends TestCase
         $this->assertSame('free', app(EntitlementService::class)->plan($user)->slug, 'No activation before verification');
 
         $this->actingAs($user);
-        $this->bkashCallback($payment)->assertRedirect(route('dashboard.billing.order.show', $order));
+        $this->bkashCallback($payment)->assertRedirect(route('dashboard.billing.payment-result', ['order' => $order, 'payment' => $payment->id]));
 
         $payment->refresh();
         $this->assertSame('completed', $payment->status);
@@ -245,5 +245,40 @@ class BillingTest extends TestCase
         $this->assertSame([], app(\App\Services\Domains\DomainEligibilityService::class)->mailDomains($user->refresh(), 'temp_mail')->all());
         $next = app(\App\Services\Subdomains\SubdomainService::class)->create($user->refresh(), $this->domain('alpha.example.com'), 'still-ok');
         $this->assertSame('still-ok.alpha.example.com', $next->fqdn);
+    }
+
+    public function test_result_page_for_each_outcome(): void
+    {
+        $user = $this->customer('free');
+        $this->actingAs($user);
+
+        // success, then the same callback again = duplicate (charged once)
+        [$order, $payment] = $this->startCheckout($user);
+        $url = str_replace(url('/'), '', FakeGateway::authorize($payment->gateway_payment_id, 'success'));
+        $this->followingRedirects()->get($url)->assertSee('Payment successful')->assertSee($order->reference);
+        $this->get($url)->assertRedirect(route('dashboard.billing.payment-result', ['order' => $order, 'payment' => $payment->id, 'duplicate' => 1]));
+        $this->followingRedirects()->get($url)->assertSee('Already paid')->assertSee('not charged again');
+
+        // cancelled
+        [$order2, $p2] = $this->startCheckout($this->customer('free'));
+        $this->actingAs($order2->user);
+        $this->followingRedirects()->get(str_replace(url('/'), '', FakeGateway::authorize($p2->gateway_payment_id, 'cancel')))->assertSee('Payment cancelled')->assertSee('Try again');
+
+        // failed
+        [$order3, $p3] = $this->startCheckout($this->customer('free'));
+        $this->actingAs($order3->user);
+        $this->followingRedirects()->get(str_replace(url('/'), '', FakeGateway::authorize($p3->gateway_payment_id, 'fail')))->assertSee('Payment failed');
+
+        // pending (no callback yet) and mismatch
+        [$order4, $p4] = $this->startCheckout($this->customer('free'));
+        $this->actingAs($order4->user)->get(route('dashboard.billing.payment-result', ['order' => $order4, 'payment' => $p4->id]))->assertSee('Payment pending')->assertSee('http-equiv="refresh"', false);
+        [$order5, $p5] = $this->startCheckout($this->customer('free'));
+        FakeGateway::override($p5->gateway_payment_id, ['amount' => '1.00']);
+        $this->actingAs($order5->user);
+        $this->followingRedirects()->get(str_replace(url('/'), '', FakeGateway::authorize($p5->gateway_payment_id, 'success')))->assertSee('Payment under review');
+
+        // unknown payment id, and someone else's order
+        $this->followingRedirects()->get('/payments/callback/bkash?paymentID=nope&status=success')->assertSee('Payment not found');
+        $this->actingAs($this->customer('free'))->get(route('dashboard.billing.payment-result', $order))->assertForbidden();
     }
 }
