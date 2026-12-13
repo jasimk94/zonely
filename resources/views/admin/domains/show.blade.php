@@ -88,19 +88,24 @@
         </form>
 
         <div class="card">
-            <div class="card-header"><h2 class="card-title">Mail provider & DNS</h2>
-                @if ($domain->mailDomain)<div class="flex flex-wrap gap-1">@foreach (['mx', 'spf', 'dkim', 'dmarc'] as $k)<x-badge :status="$domain->mailDomain->{$k.'_status'}">{{ strtoupper($k) }}</x-badge>@endforeach</div>@endif
+            @php $md = $domain->mailDomain; $routing = $md?->routing_status ?? 'none'; @endphp
+            <div class="card-header"><h2 class="card-title">Mail (built-in server)</h2>
+                @if ($md)<x-badge :status="$routing === 'none' ? 'pending' : $routing">{{ ['active' => 'Receiving mail', 'pending' => 'Setting up', 'failed' => 'Setup failed', 'none' => 'Not set up'][$routing] ?? $routing }}</x-badge>@endif
             </div>
-            <form method="POST" action="{{ route('admin.domains.mail', $domain) }}" class="flex flex-col gap-3 p-6 sm:flex-row sm:items-end">
-                @csrf
-                <div class="flex-1"><label class="label" for="mail_provider_profile_id">Provider profile</label><select id="mail_provider_profile_id" name="mail_provider_profile_id" class="input">@foreach ($providers as $p)<option value="{{ $p->id }}" @selected($domain->mailDomain?->mail_provider_profile_id === $p->id)>{{ $p->name }} ({{ $p->driver }})</option>@endforeach</select></div>
-                <label class="flex items-center gap-2 text-sm"><input type="hidden" name="publish_dns" value="0"><input type="checkbox" name="publish_dns" value="1" class="checkbox" checked @disabled(! $domain->zone)> Publish DNS via Cloudflare</label>
-                <button class="btn-secondary">{{ $domain->mailDomain ? 'Update provider' : 'Configure mail' }}</button>
-            </form>
+            <div class="space-y-3 p-6 text-sm">
+                @if (! $domain->capabilities?->mail_enabled)
+                    <p class="text-slate-500">Mail is off. Turn on the <strong>Mail</strong> switch in Settings above; Cloudflare Email Routing is then set up automatically and customers can buy email accounts on this domain.</p>
+                @else
+                    <p class="text-slate-600">Every address <span class="font-mono">{{ '@'.$domain->name }}</span> is routed by Cloudflare to the built-in mail server.</p>
+                    @if (! $domain->zone)<p class="rounded bg-amber-50 px-3 py-2 text-xs text-amber-800">This domain is not linked to a Cloudflare zone. Connect Cloudflare and sync domains first.</p>@endif
+                    @if ($md?->routing_error)<p class="rounded bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ $md->routing_error }}</p>@endif
+                    <form method="POST" action="{{ route('admin.domains.mail', $domain) }}">@csrf<button class="btn-secondary btn-sm">{{ $md ? 'Run mail setup again' : 'Set up mail' }}</button></form>
+                @endif
+            </div>
             @if ($domain->mailDomain)
                 @if ($domain->mailDomain->last_error)<p class="mx-6 mb-4 rounded bg-rose-50 px-3 py-2 text-xs text-rose-700">{{ $domain->mailDomain->last_error }}</p>@endif
                 @if (empty($mailRecords))
-                    <p class="px-6 pb-5 text-sm text-slate-500">This provider profile defines no DNS records. Add the provider's exact MX/SPF/DKIM/DMARC values to the profile.</p>
+                    <p class="px-6 pb-5 text-xs text-slate-500">MX and SPF are managed by Cloudflare Email Routing. Extra sending records (DKIM, DMARC) can be added under <a href="{{ route('admin.mail-server') }}" class="font-medium text-brand hover:underline">Mail server</a>.</p>
                 @else
                     <div class="table-wrap border-t border-slate-100"><table class="table" data-stack>
                         <thead><tr><th>Purpose</th><th>Type</th><th>Name</th><th>Value</th><th>Published</th></tr></thead>

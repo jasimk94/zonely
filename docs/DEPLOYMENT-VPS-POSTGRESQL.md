@@ -344,19 +344,16 @@ Log in at `https://example.com/login`, then:
 
 1. **Account → Security**: turn on **two-factor authentication**.
 2. **Admin → SMTP server**: enter your SMTP details, then click **Send test email**. See section D.
-3. **Admin → Cloudflare connections**: add your API token, then click **Verify**. See section E.
-4. **Admin → Domain inventory**:
-   - add the parent domains;
-   - choose the Cloudflare zone;
-   - switch the **Domain service** and **Mail service** ON;
-   - set the prices.
-5. **Admin → Mail providers**:
-   - create a **Built-in mail server (local_mail)** profile;
-   - attach it to the domains that offer mail.
-6. **Admin → Plans & limits**: review the plans.
-7. **Admin → WhatsApp & Live Chat**: turn the widgets ON and enter your WhatsApp number (for example `8801XXXXXXXXX`).
-8. **Branding** (optional): **Admin → Branding** (name, logo, favicon, colours).
-9. Register a test customer and try the full flow:
+3. **Admin → Cloudflare**: paste your API token, then click **Connect**. Every domain in your Cloudflare account appears under **Domains**. See section E.
+4. **Admin → Domains**, for each domain you sell under:
+   - switch **Domain** and/or **Mail** ON (Mail sets up Cloudflare Email Routing automatically, section D2);
+   - set the domain price and the email price (separate products).
+5. **Admin → Mail server**: check that each mail domain shows **Receiving**; set the storage per email account.
+6. **Admin → bKash payment API**: enter the credentials and click **Test connection**. See section E2.
+7. **Admin → Plans & limits** (optional extras: temporary mail, API access, support).
+8. **Admin → WhatsApp & Live Chat**: turn the widgets ON and enter your WhatsApp number (for example `8801XXXXXXXXX`).
+9. **Branding** (optional): **Admin → Branding** (name, logo, favicon, colours).
+10. Register a test customer and try the full flow:
    - verification email;
    - wallet top-up;
    - create a domain;
@@ -379,17 +376,15 @@ Many VPS providers block outbound port 25. Use port **587** (STARTTLS) or **465*
 
 ### D2. Receiving into the built-in webmail
 
-The recommended method is **Cloudflare Email Routing + Worker**, using `deploy/cloudflare-email-worker.js`.
+All email accounts live on the built-in mail server. Setup is automatic:
 
-1. Admin → **Mail providers** → your `local_mail` profile. Note its ID from the URL and its **inbound signing secret**.
-2. Cloudflare → **Workers & Pages** → **Create** → paste `deploy/cloudflare-email-worker.js` → **Deploy**.
-3. In the Worker's **Settings → Variables and Secrets**, add:
-   - `ZONELY_URL` = `https://example.com/api/v1/inbound/raw/<profile-id>`
-   - `ZONELY_SECRET` = the signing secret, as type **Secret**
-   - `FALLBACK_EMAIL` (optional) = where to forward mail if the site is down
-4. For each parent mail domain: **Email → Email Routing → Enable**. Cloudflare adds its own MX and SPF records.
-5. **Routing rules → Catch-all → Send to a Worker** → choose your worker.
-6. Send a test email from Gmail to a mailbox you created. It should appear in that mailbox's webmail within seconds.
+1. Connect Cloudflare with a token that has the mail permissions in section E1.
+2. Switch **Mail** ON for a domain (Admin → Domains → the domain).
+3. The app deploys the `zonely-mail` Cloudflare Worker (once per account), turns on **Email Routing** for the zone (Cloudflare adds and locks its own MX and SPF records), and routes every address of the domain to the Worker.
+4. **Admin → Mail server** shows **Receiving** per domain, or the Cloudflare error with **Run setup again**. Buying an email account re-checks the setup automatically.
+5. Send a test email from Gmail to an email account you created. It appears in webmail within seconds.
+
+Manual fallback (if you prefer a token without Workers/Email Routing permissions): deploy `deploy/cloudflare-email-worker.js` yourself as `zonely-mail`, set `ZONELY_URL` to the **Inbound address** shown in Admin → Mail server and `ZONELY_SECRET` (type Secret) to the signing secret (`sudo -u zonely php artisan tinker --execute="echo App\Services\Mail\BuiltInMail::inboundSecret();"`), enable Email Routing and add a catch-all rule **Send to a Worker → zonely-mail**.
 
 The endpoint verifies the HMAC signature on every message, and always answers `202` so nobody can probe which addresses exist.
 
@@ -403,34 +398,20 @@ The endpoint verifies the HMAC signature on every message, and always answers `2
 
 1. Add each parent domain to your Cloudflare account, and set its nameservers **at the registrar** to the two Cloudflare nameservers. Wait until the zone shows **Active**.
 2. Create a token: **My Profile → API Tokens → Create Token → Custom**.
-   - Permissions: **Zone → DNS → Edit** and **Zone → Zone → Read**.
-   - Zone resources: your zones.
+   - Permissions: **Zone → Zone → Read**, **Zone → DNS → Edit**, **Zone → Email Routing Rules → Edit**, **Zone → Zone Settings → Edit**, **Account → Workers Scripts → Edit**.
+   - Account resources: your account. Zone resources: your zones.
    - Optional: restrict the token to your VPS IP (`203.0.113.10`).
-3. Admin → **Cloudflare connections** → paste the token → **Verify**.
+3. Admin → **Cloudflare** → paste the token → **Connect**. All zones are added as domains (services OFF until you switch them on); an hourly sync adds new zones, or click **Sync domains now**.
 4. Make sure `.env` has `CLOUDFLARE_DRIVER=cloudflare` (the default in `.env.vps.example`).
 
 ### E2. bKash
 
-Edit `/var/www/zonely/.env`.
+Admin → **bKash payment API**:
 
-**Sandbox:**
+1. Mode **Sandbox**, enter the app key, app secret, username and password (stored encrypted), switch **Use these credentials** ON, **Save**, then **Test connection**.
+2. For live payments switch the mode to **Live** and enter the live credentials. The live URL `https://tokenized.pay.bka.sh/v1.2.0-beta` is filled in; confirm it with bKash.
 
-```dotenv
-BKASH_DRIVER=bkash
-BKASH_BASE_URL=https://tokenized.sandbox.bka.sh/v1.2.0-beta
-BKASH_APP_KEY=...
-BKASH_APP_SECRET=...
-BKASH_USERNAME=...
-BKASH_PASSWORD=...
-```
-
-**Live:** set `BKASH_BASE_URL=https://tokenized.pay.bka.sh/v1.2.0-beta` and use your live credentials. Confirm the exact URL and version with bKash.
-
-Then apply the change:
-
-```bash
-sudo -u zonely php /var/www/zonely/artisan optimize
-```
+While the admin page is switched off, the `BKASH_*` values in `/var/www/zonely/.env` are used instead (run `sudo -u zonely php /var/www/zonely/artisan optimize` after editing `.env`).
 
 - The callback URL is `https://example.com/payments/callback/bkash`. The app sends it to bKash automatically.
 - If bKash asks to whitelist your IP, give them your VPS IP.

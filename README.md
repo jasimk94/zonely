@@ -3,7 +3,7 @@
 A Laravel + PostgreSQL SaaS that sells two **separate products** on domains the platform controls:
 
 - **Subdomain management**: customers claim `label.parent-domain` and point it at a target (A / AAAA / CNAME), with DNS automated through Cloudflare.
-- **Mail management**: temporary receive-only inboxes and (through a pluggable provider) custom mailboxes on mail-enabled domains.
+- **Mail management**: email accounts on the **built-in mail server** (read in the built-in webmail) and temporary receive-only inboxes on mail-enabled domains. Domains and email accounts are sold as **separate products**.
 
 Each domain has **two independent admin switches**: Subdomain ON/OFF and Mail ON/OFF. They are enforced in the service layer, web controllers and API, not just hidden in the UI.
 
@@ -104,6 +104,16 @@ If the server sits behind an outbound allowlist, it needs `tokenized.sandbox.bka
 
 The test suite always uses the fake driver (`phpunit.xml`), so it never calls bKash.
 
+### Built-in mail and Cloudflare (automatic)
+
+Turning **Mail** on for a domain (Admin → Domains) attaches the built-in mail server and, through the Cloudflare API (`SetupMailRouting` job → `MailRoutingService`):
+
+1. deploys the `zonely-mail` Worker (`deploy/cloudflare-email-worker.js`) once per Cloudflare account, with the inbound URL and a secret binding;
+2. turns on Cloudflare Email Routing for the zone (Cloudflare adds and locks its own MX/SPF records);
+3. sets the zone's catch-all rule to that Worker, which posts each signed raw message to `POST /api/v1/inbound/raw/{profile}`.
+
+Creating an email account re-runs the setup if it is not ready. Status and errors per domain: **Admin → Mail server**. Outgoing mail uses **Admin → SMTP server**.
+
 ### Inbound mail (temporary inboxes)
 
 Your MTA / inbound processor POSTs each parsed message to:
@@ -114,7 +124,7 @@ X-Zonely-Timestamp: <unix seconds>
 X-Zonely-Signature: hex(hmac_sha256(secret, timestamp + "." + raw_body))
 ```
 
-Requests older than 300 s or with a bad signature get `401`. Mail for unknown or expired addresses is answered with `202 accepted` and discarded, so senders cannot probe which addresses exist. HTML bodies are sanitised and served with a restrictive CSP. Attachments are disabled by default. The seeded local profile uses the secret `local-inbound-secret-change-me-0123456789`; **rotate it** in Admin → Mail providers.
+Requests older than 300 s or with a bad signature get `401`. Mail for unknown or expired addresses is answered with `202 accepted` and discarded, so senders cannot probe which addresses exist. HTML bodies are sanitised and served with a restrictive CSP. Attachments are disabled by default. The built-in mail server's secret can be replaced any time in **Admin → Mail server**; the Cloudflare Worker is updated automatically.
 
 ### Scheduled commands
 
@@ -153,7 +163,7 @@ These are the defaults this build assumes. Each can be changed without code chan
 2. **Launch switches**: every domain starts with **both services OFF**. Admins turn on what each domain should sell. The demo seed shows all four combinations.
 3. **Mail scope**: **both**. Temporary receive-only inboxes work out of the box with `LocalInboundProvider`. Full mailboxes need a provider profile (`HttpApiMailProvider`) pointing at a real backend.
 4. **Mail backend**: **not chosen yet**. The REST provider is generic. Pick a hosted provider or a self-hosted stack (e.g. Postfix/Dovecot with an admin API), then enter its MX/SPF/DKIM/DMARC values in the provider profile. No defaults are invented.
-5. **Cloudflare ownership**: **one platform account** (or several platform connections) using scoped API tokens with `Zone:DNS:Edit` and `Zone:Read` on the selected zones. Connecting a token lists every zone as a domain automatically (Admin → Cloudflare), and an hourly sync picks up new zones.
+5. **Cloudflare ownership**: **one platform account** (or several platform connections) using scoped API tokens with `Zone:Zone:Read`, `Zone:DNS:Edit`, `Zone:Email Routing Rules:Edit`, `Zone:Zone Settings:Edit` and `Account:Workers Scripts:Edit`. Connecting a token lists every zone as a domain automatically (Admin → Cloudflare), and an hourly sync picks up new zones.
 6. **Registrar API**: **not required** for v1. Nameserver delegation is manual and the UI only shows the expected nameservers and a status. `RegistrarInterface` is the extension point.
 7. **Plans** (seeded, editable in Admin → Plans):
 
@@ -174,7 +184,7 @@ These are the defaults this build assumes. Each can be changed without code chan
 
 ## 6. Security notes
 
-- Cloudflare tokens and mail provider credentials are encrypted at rest (`APP_KEY`). Keep `APP_KEY` secret and backed up.
+- Cloudflare tokens, bKash and SMTP credentials are encrypted at rest (`APP_KEY`). Keep `APP_KEY` secret and backed up.
 - Payment success is decided only by server-side verification with the gateway. The browser redirect is never trusted.
 - Accounts use Fortify (email verification, optional TOTP 2FA, session management). Tokens are scoped to plans with API access.
 - Abuse controls: reserved labels and local parts, blocked terms, per-IP and per-account limits, abuse reports, and admin suspension. This service is not intended or marketed for bypassing third-party identity or anti-abuse checks; see `/legal/acceptable-use`.

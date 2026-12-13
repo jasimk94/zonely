@@ -6,15 +6,18 @@ use App\Exceptions\ServiceException;
 use App\Http\Controllers\Controller;
 use App\Jobs\CheckMailDns;
 use App\Jobs\PublishMailDnsRecords;
+use App\Models\AuditLog;
 use App\Models\CloudflareZone;
 use App\Models\Domain;
-use App\Models\MailProviderProfile;
+use App\Models\Mailbox;
 use App\Models\Plan;
+use App\Models\Subdomain;
 use App\Models\Tenant;
 use App\Services\Audit\AuditLogger;
 use App\Services\Dns\TargetValidator;
 use App\Services\Domains\DomainCapabilityService;
 use App\Services\Domains\DomainService;
+use App\Services\Mail\BuiltInMail;
 use App\Services\Mail\MailDomainService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -32,7 +35,7 @@ class DomainController extends Controller
     public function index(Request $request): View
     {
         $q = Domain::query()->with(['capabilities', 'zone', 'tenant', 'owner', 'mailDomain'])
-            ->withCount(['subdomains' => fn ($s) => $s->whereIn('status', \App\Models\Subdomain::COUNTED_STATUSES)])
+            ->withCount(['subdomains' => fn ($s) => $s->whereIn('status', Subdomain::COUNTED_STATUSES)])
             ->when($request->query('q'), fn ($q, $s) => $q->whereLike('name', '%'.addcslashes($s, '%_').'%'))
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('ownership'), fn ($q, $s) => $q->where('ownership', $s))
@@ -73,14 +76,14 @@ class DomainController extends Controller
         return view('admin.domains.show', $this->formData() + [
             'domain' => $domain,
             'stats' => [
-                'subdomains' => $domain->subdomains()->whereIn('status', \App\Models\Subdomain::COUNTED_STATUSES)->count(),
-                'mailboxes' => $domain->mailDomain ? $domain->mailDomain->mailboxes()->whereIn('status', \App\Models\Mailbox::COUNTED_STATUSES)->count() : 0,
+                'subdomains' => $domain->subdomains()->whereIn('status', Subdomain::COUNTED_STATUSES)->count(),
+                'mailboxes' => $domain->mailDomain ? $domain->mailDomain->mailboxes()->whereIn('status', Mailbox::COUNTED_STATUSES)->count() : 0,
                 'temp_inboxes' => $domain->mailDomain ? $domain->mailDomain->tempInboxes()->where('status', 'active')->count() : 0,
             ],
             'mailRecords' => $domain->mailDomain ? rescue(fn () => $mailDomains->requiredRecords($domain->mailDomain), [], false) : [],
             'verification' => $domain->verifications()->latest()->first(),
             'otherDomains' => Domain::where('id', '!=', $domain->id)->whereHas('capabilities', fn ($q) => $q->where('subdomain_enabled', true))->orderBy('name')->get(),
-            'history' => \App\Models\AuditLog::with('actor')->where('target_type', 'Domain')->where('target_id', $domain->id)->latest('created_at')->limit(25)->get(),
+            'history' => AuditLog::with('actor')->where('target_type', 'Domain')->where('target_id', $domain->id)->latest('created_at')->limit(25)->get(),
         ]);
     }
 
@@ -124,7 +127,7 @@ class DomainController extends Controller
             'domain_price_yearly' => ($data['domain_price_yearly'] ?? null) !== null && (float) $data['domain_price_yearly'] > 0 ? number_format((float) $data['domain_price_yearly'], 2, '.', '') : '0.00',
             'mailbox_price_yearly' => ($data['mailbox_price_yearly'] ?? null) !== null && (float) $data['mailbox_price_yearly'] > 0 ? number_format((float) $data['mailbox_price_yearly'], 2, '.', '') : '0.00',
         ]);
-        app(\App\Services\Audit\AuditLogger::class)->log('domain.pricing_updated', $domain, ['before' => $before, 'after' => $caps->only(['domain_price_yearly', 'mailbox_price_yearly'])]);
+        app(AuditLogger::class)->log('domain.pricing_updated', $domain, ['before' => $before, 'after' => $caps->only(['domain_price_yearly', 'mailbox_price_yearly'])]);
 
         return back()->with('success', 'Pricing saved. New registrations and renewals use these prices.');
     }
@@ -155,12 +158,13 @@ class DomainController extends Controller
         return redirect()->route('admin.domains')->with('success', 'Bulk action applied to '.count($results).' domain(s).');
     }
 
-    public function configureMail(Request $request, Domain $domain, MailDomainService $mailDomains): RedirectResponse
+    /** Attach the built-in mail server and (re)run the automatic Cloudflare mail setup. */
+    public function setupMail(Request $request, Domain $domain): RedirectResponse
     {
-        $data = $request->validate(['mail_provider_profile_id' => 'required|exists:mail_provider_profiles,id', 'publish_dns' => 'boolean']);
-        $md = $mailDomains->configure($domain, MailProviderProfile::findOrFail($data['mail_provider_profile_id']), $request->user(), $request->boolean('publish_dns', true));
+        abort_unless($domain->capabilities?->mail_enabled, 422, 'Turn on Mail for this domain first.');
+        $md = BuiltInMail::enableForDomain($domain, $request->user())->refresh();
 
-        return back()->with($md->status === 'active' ? 'success' : 'warning', $md->status === 'active' ? 'Mail provider configured.' : 'Mail provider registration failed: '.$md->last_error);
+        return back()->with($md->routing_status === 'failed' ? 'warning' : 'success', $md->routing_status === 'failed' ? 'Mail setup failed: '.$md->routing_error : 'Mail setup started.');
     }
 
     public function publishMailDns(Domain $domain): RedirectResponse
@@ -207,7 +211,6 @@ class DomainController extends Controller
     {
         return [
             'zones' => CloudflareZone::with('connection')->orderBy('name')->get(),
-            'providers' => MailProviderProfile::where('is_active', true)->orderBy('name')->get(),
             'plans' => Plan::orderBy('sort_order')->get(),
             'tenants' => Tenant::orderBy('name')->get(),
         ];

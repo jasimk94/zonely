@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\Admin;
+use App\Http\Controllers\ChatController;
 use App\Http\Controllers\Customer;
 use App\Http\Controllers\FakeGatewayController;
 use App\Http\Controllers\PaymentCallbackController;
@@ -147,8 +148,8 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')-
 });
 
 // Live chat widget (visitor side). Guests are identified by an encrypted HTTP-only cookie.
-Route::get('/chat', [\App\Http\Controllers\ChatController::class, 'show'])->middleware('throttle:120,1')->name('chat.show');
-Route::post('/chat', [\App\Http\Controllers\ChatController::class, 'store'])->middleware('throttle:20,1')->name('chat.store');
+Route::get('/chat', [ChatController::class, 'show'])->middleware('throttle:120,1')->name('chat.show');
+Route::post('/chat', [ChatController::class, 'store'])->middleware('throttle:20,1')->name('chat.store');
 
 /*
 |--------------------------------------------------------------------------
@@ -205,7 +206,6 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/mailboxes/{mailbox}/{action}', [Admin\CustomerController::class, 'mailboxAction'])->whereIn('action', ['suspend', 'resume', 'delete'])->name('.mailboxes.action');
     });
 
-
     Route::middleware('permission:domains.manage')->controller(Admin\DomainController::class)->prefix('domains')->name('.domains')->group(function () {
         Route::get('/', 'index');
         Route::get('/create', 'create')->name('.create');
@@ -216,7 +216,7 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::put('/{domain}', 'update')->name('.update');
         Route::put('/{domain}/capabilities', 'capabilities')->name('.capabilities');
         Route::put('/{domain}/pricing', 'pricing')->name('.pricing');
-        Route::post('/{domain}/mail', 'configureMail')->name('.mail');
+        Route::post('/{domain}/mail', 'setupMail')->name('.mail');
         Route::post('/{domain}/mail/publish', 'publishMailDns')->name('.mail.publish');
         Route::post('/{domain}/mail/check', 'checkMailDns')->name('.mail.check');
         Route::post('/{domain}/verify', 'verify')->name('.verify');
@@ -239,7 +239,10 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
     });
 
     Route::middleware('permission:mail.manage')->group(function () {
-        Route::resource('mail-providers', Admin\MailProviderController::class)->except(['show', 'destroy'])->names(['index' => '.mail-providers', 'create' => '.mail-providers.create', 'store' => '.mail-providers.store', 'edit' => '.mail-providers.edit', 'update' => '.mail-providers.update']);
+        Route::get('/mail-server', [Admin\MailServerController::class, 'index'])->name('.mail-server');
+        Route::put('/mail-server', [Admin\MailServerController::class, 'update'])->name('.mail-server.update');
+        Route::post('/mail-server/secret', [Admin\MailServerController::class, 'regenerateSecret'])->middleware('throttle:sensitive')->name('.mail-server.secret');
+        Route::post('/mail-server/setup', [Admin\MailServerController::class, 'setup'])->middleware('throttle:20,1')->name('.mail-server.setup');
         Route::get('/temp-mail', [Admin\TempMailPolicyController::class, 'index'])->name('.temp-mail');
         Route::put('/temp-mail', [Admin\TempMailPolicyController::class, 'update'])->name('.temp-mail.update');
         Route::post('/temp-mail/blocked-terms', [Admin\TempMailPolicyController::class, 'addTerm'])->name('.temp-mail.terms');

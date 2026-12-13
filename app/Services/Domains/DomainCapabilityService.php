@@ -10,6 +10,7 @@ use App\Models\Subdomain;
 use App\Models\TempInbox;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
+use App\Services\Mail\BuiltInMail;
 use App\Services\Mail\MailboxService;
 use App\Services\Notifications\Notifier;
 use App\Services\Subdomains\SubdomainService;
@@ -32,6 +33,7 @@ class DomainCapabilityService
     ];
 
     public const SUBDOMAIN_POLICIES = ['keep_active', 'read_only', 'suspend', 'migrate'];
+
     public const MAIL_POLICIES = ['keep_active', 'read_only', 'suspend'];
 
     public function __construct(
@@ -73,6 +75,13 @@ class DomainCapabilityService
             $before = $caps->only(array_keys($caps->getAttributes()));
 
             $caps->fill($changes);
+            // Turning Mail on with no product chosen yet: offer email accounts and forwarding by default.
+            if (($changes['mail_enabled'] ?? false) && ! $caps->getOriginal('mail_enabled')
+                && ! array_intersect_key($changes, array_flip(['temp_mail_enabled', 'mailbox_enabled', 'forwarding_enabled']))
+                && ! $caps->temp_mail_enabled && ! $caps->mailbox_enabled && ! $caps->forwarding_enabled) {
+                $caps->mailbox_enabled = true;
+                $caps->forwarding_enabled = true;
+            }
             if ($subPolicy) {
                 $caps->subdomain_off_policy = $subPolicy;
             }
@@ -89,6 +98,10 @@ class DomainCapabilityService
             }
             if (array_key_exists('mail_enabled', $dirty) && $dirty['mail_enabled'] === false) {
                 $summary['affected']['mail'] = $this->applyMailPolicy($domain, $caps->mail_off_policy, $actor);
+            }
+            if (array_key_exists('mail_enabled', $dirty) && $dirty['mail_enabled'] === true) {
+                // Built-in mail server + automatic Cloudflare Email Routing, once the change is committed.
+                DB::afterCommit(fn () => BuiltInMail::enableForDomain($domain->fresh(), $actor));
             }
 
             if ($dirty !== []) {

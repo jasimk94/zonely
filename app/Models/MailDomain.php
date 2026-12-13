@@ -10,12 +10,12 @@ class MailDomain extends Model
 {
     protected $fillable = [
         'domain_id', 'mail_provider_profile_id', 'provider_domain_id', 'status', 'mx_status', 'spf_status',
-        'dkim_status', 'dmarc_status', 'dns_checked_at', 'last_error',
+        'dkim_status', 'dmarc_status', 'dns_checked_at', 'last_error', 'routing_status', 'routing_error', 'routing_checked_at',
     ];
 
     protected function casts(): array
     {
-        return ['dns_checked_at' => 'datetime'];
+        return ['dns_checked_at' => 'datetime', 'routing_checked_at' => 'datetime'];
     }
 
     public function domain(): BelongsTo

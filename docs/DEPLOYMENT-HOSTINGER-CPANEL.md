@@ -334,19 +334,18 @@ Log in at `/login` with the admin account, then go to the **Admin** area:
    - Enter the SMTP host, port, encryption, username, password and from address.
    - Click **Send test email**.
    - Once enabled, this SMTP server is used for all site email *and* for outgoing webmail. It overrides the `.env` MAIL settings. See section E1 for choosing a provider.
-4. **Cloudflare connections**: add your Cloudflare API token (section F).
-5. **Domain inventory**:
-   - Add the parent domains you sell names under (for example `example.net`).
-   - Pick a Cloudflare connection and zone.
-   - Switch **Domain service** and/or **Mail service** ON.
-   - Set the price and the renewal price.
-6. **Mail providers**: create a **Built-in mail server (local_mail)** profile and attach it to the domains that offer mail (section E).
+4. **Cloudflare**: paste your Cloudflare API token and click **Connect** (section F). Every domain in your Cloudflare account then appears under **Domains**.
+5. **Domains**: open each domain you want to sell under (for example `example.net`):
+   - Switch **Domain** and/or **Mail** ON.
+   - Set the domain price and the email price (they are separate products).
+   - Turning **Mail** on sets up Cloudflare Email Routing for that domain automatically (section E2).
+6. **Mail server** (Admin → Mail server): check that each mail domain shows **Receiving**. Set the storage per email account.
 7. **Plans & limits**: review the plans, prices and limits.
 8. **WhatsApp & Live Chat** (Admin → Trust & support → WhatsApp & Live Chat):
    - Turn the chat widget and/or the WhatsApp button ON.
    - Enter your WhatsApp number in international format (for example `8801XXXXXXXXX`).
    - Choose where each one appears.
-9. **bKash**: add the bKash credentials to `.env` (section G).
+9. **bKash**: Admin → **bKash payment API** → enter the credentials → **Test connection** (section G).
 10. Register a test customer account from the public site and check:
     - registration, then email verification (this proves SMTP and the cron are working);
     - wallet top-up;
@@ -378,35 +377,32 @@ The SMTP account must be allowed to send **as the addresses your customers use**
 
 Copy DNS values exactly as your provider shows them. Do not invent or guess them.
 
-### E2. Receiving mail into the built-in webmail
+### E2. Receiving mail into the built-in webmail (automatic)
 
-In **Admin → Mail providers**, create a profile:
+All email accounts live on the app's **built-in mail server** and are read in the built-in webmail. Nothing has to be set up by hand:
 
-- **Driver:** Built-in mail server (`local_mail`).
-- **Inbound signing secret:** leave empty to generate one.
-
-Save, then note the profile's **ID** (shown in its URL, for example `/admin/mail-providers/3/edit`). Then choose **one** of the methods below.
-
-#### Method 1: Cloudflare Email Routing + Worker (recommended; works on Hostinger and any host)
-
-Use this when the customer mail domains are on Cloudflare, which they already are for DNS management.
-
-1. Cloudflare dashboard → **Workers & Pages** → **Create** → "Hello World" worker. Name it `zonely-mail`.
-2. **Edit code**: paste the contents of `deploy/cloudflare-email-worker.js` → **Deploy**.
-3. Worker → **Settings → Variables and Secrets**:
-   - `ZONELY_URL` = `https://example.com/api/v1/inbound/raw/3` (replace 3 with your profile ID).
-   - `ZONELY_SECRET` = the profile's inbound signing secret. Use type **Secret**.
-   - `FALLBACK_EMAIL` (optional) = a verified address. Mail is forwarded there if your site is down.
-4. For **each parent mail domain** (Cloudflare zone): **Email → Email Routing** → **Enable**.
-   - Cloudflare adds its own MX and SPF records for Email Routing.
-   - These records are Cloudflare's, so let Cloudflare create them.
-5. **Routing rules → Catch-all address** → Action **Send to a Worker** → `zonely-mail` → **Enable**.
-6. Send a test email from Gmail to a mailbox you created (for example `hello@shop.example.net`). It should appear in that mailbox's webmail within seconds.
+1. Connect Cloudflare with a token that has the mail permissions listed in section F.
+2. Open a domain in **Admin → Domains** and switch **Mail** ON.
+3. The app then, through the Cloudflare API:
+   - deploys a small Cloudflare Worker named `zonely-mail` (once per Cloudflare account) holding your site's inbound address and a signing secret;
+   - turns on **Email Routing** for the domain's zone (Cloudflare adds and locks its own MX and SPF records);
+   - sends every address of the domain (catch-all) to that Worker.
+4. **Admin → Mail server** shows each mail domain as **Receiving**, or the exact Cloudflare error with a **Run setup again** button.
+5. When a customer buys an email account on that domain, the setup is checked again automatically. Send a test email from Gmail to the new address: it appears in webmail within seconds.
 
 Notes:
-- The endpoint always answers `202`, even for unknown addresses, so nobody can probe which mailboxes exist.
-- Messages to unknown addresses are dropped.
+- The domain's zone must be **Active** in Cloudflare (nameservers changed at the registrar).
+- The endpoint always answers `202`, even for unknown addresses, so nobody can probe which addresses exist. Messages to unknown addresses are dropped.
 - Cloudflare Email Routing accepts messages up to 25 MB.
+- **Create new signing secret** (Admin → Mail server) updates the Worker automatically.
+
+#### Manual fallback: set up the Worker yourself
+
+Only needed if you prefer not to give the token the Workers and Email Routing permissions.
+
+1. Cloudflare dashboard → **Workers & Pages** → **Create** → "Hello World" worker named `zonely-mail` → **Edit code**: paste `deploy/cloudflare-email-worker.js` → **Deploy**.
+2. Worker → **Settings → Variables and Secrets**: `ZONELY_URL` = the **Inbound address** shown in Admin → Mail server; `ZONELY_SECRET` (type **Secret**) = the signing secret (run `php artisan tinker --execute="echo App\Services\Mail\BuiltInMail::inboundSecret();"` to see it). Optional `FALLBACK_EMAIL` = a verified address used if your site is down.
+3. For each mail domain: **Email → Email Routing → Enable**, then **Routing rules → Catch-all address → Send to a Worker → `zonely-mail`**.
 
 #### Method 2: cPanel "Pipe to a Program" (cPanel only, when MX points to the cPanel server)
 
@@ -436,14 +432,17 @@ Notes:
 1. Each parent domain you sell under must be added to **your Cloudflare account**, with its nameservers changed **at the registrar** to the two Cloudflare nameservers Cloudflare shows you. Wait until the zone is **Active**.
 2. Create an API token: Cloudflare → **My Profile → API Tokens → Create Token** → **Custom token**.
    - Permissions:
-     - **Zone → DNS → Edit**
      - **Zone → Zone → Read**
+     - **Zone → DNS → Edit**
+     - **Zone → Email Routing Rules → Edit** (for automatic mail setup)
+     - **Zone → Zone Settings → Edit** (to turn Email Routing on)
+     - **Account → Workers Scripts → Edit** (to deploy the mail Worker)
+   - Account resources: **Include → your account**.
    - Zone resources: **Include → Specific zone(s)** (your parent domains), or **All zones from an account**.
    - (Optional) **Client IP Address Filtering**: your server's outgoing IP.
 3. Copy the token. It is shown only once.
-4. Admin → **Cloudflare connections** → **Add** → paste the token → **Verify**. The app checks the token and lists the zones.
-5. Admin → **Domain inventory** → edit each domain → choose the connection and the zone.
-6. Make sure `.env` has `CLOUDFLARE_DRIVER=cloudflare`, then run `php artisan optimize`.
+4. Admin → **Cloudflare** → paste the token → **Connect**. The app checks the token and adds every zone as a domain under **Domains** (services stay OFF until you switch them on). New zones are picked up hourly, or click **Sync domains now**.
+5. Make sure `.env` has `CLOUDFLARE_DRIVER=cloudflare`, then run `php artisan optimize`.
 
 Every DNS change the app makes is shown in **Admin → DNS records & history**. Records are never deleted silently: removals are confirmed and logged.
 
@@ -451,17 +450,12 @@ Every DNS change the app makes is shown in **Admin → DNS records & history**. 
 
 ## G. bKash payments
 
-1. **Sandbox first.** In `.env` set:
-   ```dotenv
-   BKASH_DRIVER=bkash
-   BKASH_BASE_URL=https://tokenized.sandbox.bka.sh/v1.2.0-beta
-   ```
-   Add your sandbox app key, app secret, username and password, then run `php artisan optimize`.
+1. **Sandbox first.** Admin → **bKash payment API**:
+   - Mode **Sandbox**; enter the sandbox app key, app secret, username and password (secrets are stored encrypted).
+   - Switch **Use these credentials** ON → **Save** → **Test connection**.
+   (Alternatively, the `BKASH_*` values in `.env` are used while the admin page is switched off.)
 2. Test a wallet top-up with the bKash sandbox test wallet details provided by bKash.
-3. **Live.** Once bKash approves your merchant account, they give you live credentials. Then:
-   - Set `BKASH_BASE_URL=https://tokenized.pay.bka.sh/v1.2.0-beta`. Confirm the exact URL and version with bKash.
-   - Put in the live key, secret, username and password.
-   - Run `php artisan optimize`.
+3. **Live.** Once bKash approves your merchant account, switch the mode to **Live**, enter the live credentials, save and test. The live URL `https://tokenized.pay.bka.sh/v1.2.0-beta` is filled in; confirm the exact URL and version with bKash and change it under **Advanced** if needed.
 4. **Callback URL.** The app sends bKash `https://example.com/payments/callback/bkash` automatically. Your site must be reachable over HTTPS.
 5. If bKash asks for your server IP to be whitelisted, find it on hPanel's **Website → Dashboard → Hosting details**, or under **Server Information** in cPanel.
 
@@ -524,7 +518,7 @@ Store a copy of `.env` somewhere private, such as a password manager, and **neve
 | **Logo or favicon not shown** | `public/storage` link missing: see the end of B7. |
 | **Inbound mail not appearing (Worker)** | Cloudflare → Worker → **Logs** (real-time). A `401` means the secret or profile ID in `ZONELY_URL` is wrong. Check that the mailbox exists and is *active*, and that the domain's Mail service is ON. |
 | **Inbound mail bounces (cPanel pipe)** | Run `chmod 755 artisan`, and check the PHP path in the pipe. Test with `php artisan mail:pipe < some-message.eml`; it must print nothing. |
-| **Cloudflare verify fails** | Check the token permissions (Zone DNS Edit + Zone Read) and the zone resources. If you set an IP filter, the server's outgoing IP must be on it. |
+| **Cloudflare verify fails** | Check the token permissions (section F) and the zone and account resources. If you set an IP filter, the server's outgoing IP must be on it. |
 | **`symlink()` disabled** | Use the manual `ln -s` from B7. If that is blocked too, use layout 2. |
 | **Moved or renamed the app folder → 500 error mentioning the old path** | The cached config stores absolute paths. Run `php artisan optimize:clear && php artisan optimize` from the new folder, and update the cron path. |
 | **Changed `.env` but nothing changed** | The config is cached. Run `php artisan optimize:clear && php artisan optimize`. |
@@ -545,7 +539,7 @@ Never set `APP_DEBUG=true` on the live site, except for a few minutes while debu
 - [ ] `https://example.com/.env`, `/storage/logs/` and `/composer.json` return 403/404.
 - [ ] HTTPS is forced, and `SESSION_SECURE_COOKIE=true`.
 - [ ] Two-factor authentication is on for every admin, and the admin password is 12+ characters and unique.
-- [ ] The Cloudflare token has only DNS Edit + Zone Read, limited to your zones.
+- [ ] The Cloudflare token has only the permissions in section F, limited to your account and zones.
 - [ ] The `.env` file permissions are `640` or `600` (`chmod 600 .env`).
 - [ ] Automatic backups are on, and a copy of `.env` (APP_KEY) is stored privately.
 - [ ] The `public_html_old` folder and any uploaded ZIP files are deleted from the server after go-live.

@@ -5,13 +5,18 @@ namespace App\Services\Mail;
 use App\Exceptions\ProviderException;
 use App\Exceptions\ServiceException;
 use App\Jobs\MailboxProviderAction;
+use App\Jobs\SetupMailRouting;
 use App\Models\Domain;
 use App\Models\Mailbox;
 use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Domains\DomainEligibilityService;
+use App\Services\Notifications\Notifier;
 use App\Services\Plans\EntitlementService;
 use App\Services\Subdomains\LabelValidator;
+use App\Services\Wallet\WalletService;
+use App\Support\Money;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
@@ -61,7 +66,7 @@ class MailboxService
                 throw ServiceException::make('address_taken', "{$address} is already taken.", 'local_part', 409);
             }
 
-            $quota = \App\Services\Mail\BuiltInMail::storageMb(); // set in Admin → Mail server
+            $quota = BuiltInMail::storageMb(); // set in Admin → Mail server
             $mailbox = Mailbox::create([
                 'mail_domain_id' => $domain->mailDomain->id,
                 'user_id' => $user->id,
@@ -72,14 +77,14 @@ class MailboxService
                 'forward_to' => $forwardTo,
                 'quota_mb' => $type === 'mailbox' ? max($quota, 0) : 0,
                 'status' => 'pending',
-                'display_name' => $displayName ? \Illuminate\Support\Str::limit($displayName, 120, '') : null,
+                'display_name' => $displayName ? Str::limit($displayName, 120, '') : null,
                 'purchased_at' => now(),
                 'expires_at' => now()->addYears($years),
                 'auto_renew' => true,
             ]);
-            $price = \App\Support\Money::mul(self::yearlyPrice($domain), $years);
-            if (\App\Support\Money::compare($price, '0') > 0) {
-                app(\App\Services\Wallet\WalletService::class)->debit($user, $price, "Email account: {$address} ({$years} ".\Illuminate\Support\Str::plural('year', $years).')', 'mail_create', $mailbox, 'mail_create:'.$mailbox->id);
+            $price = Money::mul(self::yearlyPrice($domain), $years);
+            if (Money::compare($price, '0') > 0) {
+                app(WalletService::class)->debit($user, $price, "Email account: {$address} ({$years} ".Str::plural('year', $years).')', 'mail_create', $mailbox, 'mail_create:'.$mailbox->id);
             }
             $mailbox->update(['price_paid' => $price]);
             $this->audit->log('mailbox.created', $mailbox, ['address' => $address, 'type' => $type], $user);
@@ -93,6 +98,12 @@ class MailboxService
             MailboxProviderAction::dispatchSync($mailbox->id, 'create', $password);
         } else {
             MailboxProviderAction::dispatch($mailbox->id, 'create', $password)->afterCommit();
+        }
+
+        // Make sure Cloudflare routes this domain's mail to the built-in server.
+        $mailDomain = $mailbox->mailDomain;
+        if ($mailDomain && $mailDomain->routing_status !== 'active' && $mailDomain->provider?->driver === 'local_mail') {
+            SetupMailRouting::dispatch($mailDomain->id)->afterCommit();
         }
 
         return [$mailbox->refresh(), $password];
@@ -139,7 +150,7 @@ class MailboxService
 
     public static function yearlyPrice(Domain $domain): string
     {
-        return \App\Support\Money::normalize((string) ($domain->capabilities?->mailbox_price_yearly ?? '0'));
+        return Money::normalize((string) ($domain->capabilities?->mailbox_price_yearly ?? '0'));
     }
 
     /** Owner-chosen password (dashboard or webmail settings). */
@@ -172,9 +183,9 @@ class MailboxService
             if ($newExpiry->gt(now()->addYears(10))) {
                 throw ServiceException::make('term_too_long', 'An email account can be renewed up to 10 years ahead.', 'years');
             }
-            $price = \App\Support\Money::mul(self::yearlyPrice($domain), $years);
-            if (\App\Support\Money::compare($price, '0') > 0) {
-                app(\App\Services\Wallet\WalletService::class)->debit($mailbox->user, $price, "Email account renewal: {$mailbox->address} ({$years} ".\Illuminate\Support\Str::plural('year', $years).')', 'mail_renew', $mailbox,
+            $price = Money::mul(self::yearlyPrice($domain), $years);
+            if (Money::compare($price, '0') > 0) {
+                app(WalletService::class)->debit($mailbox->user, $price, "Email account renewal: {$mailbox->address} ({$years} ".Str::plural('year', $years).')', 'mail_renew', $mailbox,
                     $idempotencyKey ? 'mail_renew:'.$mailbox->id.':'.hash('sha256', $idempotencyKey) : null);
             }
             $mailbox->update(['expires_at' => $newExpiry] + ($mailbox->status === 'expired' ? ['status' => 'active', 'last_error' => null] : []));
@@ -188,11 +199,11 @@ class MailboxService
     public function processExpirations(): array
     {
         $counts = ['reminded' => 0, 'auto_renewed' => 0, 'expired' => 0];
-        $notifier = app(\App\Services\Notifications\Notifier::class);
+        $notifier = app(Notifier::class);
         Mailbox::with('user')->where('status', 'active')->whereNotNull('expires_at')->whereBetween('expires_at', [now(), now()->addDays(14)])
             ->each(function (Mailbox $m) use (&$counts, $notifier) {
                 foreach ([14, 7, 1] as $days) {
-                    if ($m->expires_at->lte(now()->addDays($days)) && \Illuminate\Support\Facades\Cache::add("mail-reminder:{$m->id}:{$days}:".$m->expires_at->toDateString(), 1, now()->addDays(20))) {
+                    if ($m->expires_at->lte(now()->addDays($days)) && Cache::add("mail-reminder:{$m->id}:{$days}:".$m->expires_at->toDateString(), 1, now()->addDays(20))) {
                         $notifier->send($m->user, 'mailbox_expiring', ['address' => $m->address, 'expires_at' => $m->expires_at->toDateString()]);
                         $counts['reminded']++;
                         break;
