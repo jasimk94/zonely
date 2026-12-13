@@ -27,7 +27,7 @@ class SubdomainController extends Controller
     {
         $q = Subdomain::visibleTo($request->user())->with('domain')
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
-            ->when($request->query('search'), fn ($q, $s) => $q->where('fqdn', 'ilike', '%'.str_replace(['%', '_'], ['\%', '\_'], $s).'%'))
+            ->when($request->query('search'), fn ($q, $s) => $q->whereLike('fqdn', '%'.str_replace(['%', '_'], ['\%', '\_'], $s).'%'))
             ->latest();
 
         return ApiResponse::ok($q->paginate(min(100, (int) $request->query('per_page', 25)))->through(fn ($s) => new SubdomainResource($s)));

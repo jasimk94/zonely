@@ -14,7 +14,7 @@ class DnsAuditController extends Controller
     {
         return view('admin.dns.index', [
             'records' => DnsRecord::with('domain', 'subdomain')
-                ->when($request->query('q'), fn ($q, $s) => $q->where('name', 'ilike', '%'.addcslashes($s, '%_').'%'))
+                ->when($request->query('q'), fn ($q, $s) => $q->whereLike('name', '%'.addcslashes($s, '%_').'%'))
                 ->when($request->query('purpose'), fn ($q, $p) => $q->where('purpose', $p))
                 ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
                 ->latest()->paginate(50)->withQueryString(),

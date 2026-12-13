@@ -26,7 +26,7 @@ class CustomerController extends Controller
     public function index(Request $request): View
     {
         $users = User::query()->with('tenant')
-            ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->where('email', 'ilike', '%'.addcslashes($s, '%_').'%')->orWhere('name', 'ilike', '%'.addcslashes($s, '%_').'%')))
+            ->when($request->query('q'), fn ($q, $s) => $q->where(fn ($w) => $w->whereLike('email', '%'.addcslashes($s, '%_').'%')->orWhereLike('name', '%'.addcslashes($s, '%_').'%')))
             ->when($request->query('role'), fn ($q, $r) => $q->where('role', $r))
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->latest()->paginate(25)->withQueryString();

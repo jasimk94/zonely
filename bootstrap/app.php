@@ -40,6 +40,8 @@ return Application::configure(basePath: dirname(__DIR__))
     ->withExceptions(function (Exceptions $exceptions): void {
         $isApi = fn (Request $r) => $r->is('api/*') || $r->expectsJson();
         $exceptions->shouldRenderJsonWhen($isApi);
+        // Business-rule rejections (quota, balance, capability off...) are shown to the user, not logged as errors.
+        $exceptions->dontReport([ServiceException::class]);
 
         $exceptions->render(function (ServiceException $e, Request $request) use ($isApi) {
             if ($isApi($request)) {

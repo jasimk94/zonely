@@ -33,7 +33,7 @@ class DomainController extends Controller
     {
         $q = Domain::query()->with(['capabilities', 'zone', 'tenant', 'owner', 'mailDomain'])
             ->withCount(['subdomains' => fn ($s) => $s->whereIn('status', \App\Models\Subdomain::COUNTED_STATUSES)])
-            ->when($request->query('q'), fn ($q, $s) => $q->where('name', 'ilike', '%'.addcslashes($s, '%_').'%'))
+            ->when($request->query('q'), fn ($q, $s) => $q->whereLike('name', '%'.addcslashes($s, '%_').'%'))
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('ownership'), fn ($q, $s) => $q->where('ownership', $s))
             ->when($request->query('service') === 'subdomain', fn ($q) => $q->whereHas('capabilities', fn ($c) => $c->where('subdomain_enabled', true)))

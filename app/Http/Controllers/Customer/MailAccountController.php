@@ -32,7 +32,7 @@ class MailAccountController extends Controller
 
         return view('customer.mail.index', [
             'accounts' => Mailbox::visibleTo($user)->with('mailDomain.domain')
-                ->when($request->query('q'), fn ($q, $s) => $q->where('address', 'ilike', '%'.addcslashes($s, '%_').'%'))
+                ->when($request->query('q'), fn ($q, $s) => $q->whereLike('address', '%'.addcslashes($s, '%_').'%'))
                 ->latest()->paginate(20)->withQueryString(),
             'limit' => $this->entitlements->limit($user, 'mailbox.max'),
             'used' => $this->entitlements->usage($user, 'mailbox.max'),

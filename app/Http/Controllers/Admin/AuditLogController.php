@@ -14,7 +14,7 @@ class AuditLogController extends Controller
         return view('admin.audit.index', [
             'logs' => AuditLog::with('actor')
                 ->when($request->query('action'), fn ($q, $a) => $q->where('action', 'like', addcslashes($a, '%_').'%'))
-                ->when($request->query('actor'), fn ($q, $a) => $q->whereHas('actor', fn ($u) => $u->where('email', 'ilike', '%'.addcslashes($a, '%_').'%')))
+                ->when($request->query('actor'), fn ($q, $a) => $q->whereHas('actor', fn ($u) => $u->whereLike('email', '%'.addcslashes($a, '%_').'%')))
                 ->when($request->query('target'), fn ($q, $t) => $q->where('target_type', $t))
                 ->latest('created_at')->paginate(50)->withQueryString(),
         ]);

@@ -97,11 +97,12 @@ class WebmailController extends Controller
             $term = $part[3] ?? ($part[4] ?? '');
             $like = fn ($v) => '%'.addcslashes($v, '%_\\').'%';
             if ($op === 'from') {
-                $q->where(fn ($w) => $w->where('from_address', 'ilike', $like($val))->orWhere('from_name', 'ilike', $like($val)));
+                $q->where(fn ($w) => $w->whereLike('from_address', $like($val))->orWhereLike('from_name', $like($val)));
             } elseif ($op === 'to') {
-                $q->whereRaw('CAST("to" AS TEXT) ILIKE ?', [$like($val)]);
+                // "to" is a JSON column: Postgres needs a text cast; MySQL/MariaDB compare it as text already.
+                $q->getConnection()->getDriverName() === 'pgsql' ? $q->whereRaw('CAST("to" AS TEXT) ILIKE ?', [$like($val)]) : $q->whereLike('to', $like($val));
             } elseif ($op === 'subject') {
-                $q->where('subject', 'ilike', $like($val));
+                $q->whereLike('subject', $like($val));
             } elseif ($op === 'is') {
                 match ($val) { 'unread' => $q->where('is_read', false), 'read' => $q->where('is_read', true), 'starred' => $q->where('is_starred', true), 'important' => $q->where('is_important', true), default => null };
             } elseif ($op === 'has' && $val === 'attachment') {
@@ -110,7 +111,7 @@ class WebmailController extends Controller
                 $q->where('folder', $val);
             } elseif ($term !== '' || $op !== '') {
                 $t = $term !== '' ? $term : $part[0];
-                $q->where(fn ($w) => $w->where('subject', 'ilike', $like($t))->orWhere('from_address', 'ilike', $like($t))->orWhere('from_name', 'ilike', $like($t))->orWhere('body_text', 'ilike', $like($t)));
+                $q->where(fn ($w) => $w->whereLike('subject', $like($t))->orWhereLike('from_address', $like($t))->orWhereLike('from_name', $like($t))->orWhereLike('body_text', $like($t)));
             }
         }
     }

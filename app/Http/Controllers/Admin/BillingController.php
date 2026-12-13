@@ -44,7 +44,7 @@ class BillingController extends Controller
         return view('admin.billing.orders', [
             'orders' => Order::with('user', 'plan')
                 ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
-                ->when($request->query('q'), fn ($q, $s) => $q->where('reference', 'ilike', '%'.addcslashes($s, '%_').'%'))
+                ->when($request->query('q'), fn ($q, $s) => $q->whereLike('reference', '%'.addcslashes($s, '%_').'%'))
                 ->latest()->paginate(30)->withQueryString(),
         ]);
     }
@@ -143,7 +143,7 @@ class BillingController extends Controller
         return Invoice::query()
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('type'), fn ($q, $t) => $q->where('type', $t))
-            ->when($request->query('q'), fn ($q, $s) => $q->where('number', 'ilike', '%'.addcslashes($s, '%_').'%'))
+            ->when($request->query('q'), fn ($q, $s) => $q->whereLike('number', '%'.addcslashes($s, '%_').'%'))
             ->when($request->query('from'), fn ($q, $d) => $q->whereDate('issued_at', '>=', $d))
             ->when($request->query('to'), fn ($q, $d) => $q->whereDate('issued_at', '<=', $d))
             ->latest('issued_at');

@@ -63,7 +63,7 @@ class DomainController extends Controller
     {
         $user = $request->user();
         $domains = Subdomain::visibleTo($user)->with('domain')
-            ->when($request->query('q'), fn ($q, $s) => $q->where('fqdn', 'ilike', '%'.addcslashes($s, '%_').'%'))
+            ->when($request->query('q'), fn ($q, $s) => $q->whereLike('fqdn', '%'.addcslashes($s, '%_').'%'))
             ->when($request->query('status'), function ($q, $s) {
                 return $s === 'inactive' ? $q->where('status', '!=', 'active') : $q->where('status', $s);
             })

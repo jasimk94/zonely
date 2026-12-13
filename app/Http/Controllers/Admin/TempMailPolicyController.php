@@ -23,7 +23,7 @@ class TempMailPolicyController extends Controller
             'policy' => config('platform.temp_mail'),
             'terms' => BlockedTerm::orderBy('term')->get(),
             'inboxes' => TempInbox::with('user', 'mailDomain.domain')->withCount('messages')
-                ->when($request->query('q'), fn ($q, $s) => $q->where('address', 'ilike', '%'.addcslashes($s, '%_').'%'))
+                ->when($request->query('q'), fn ($q, $s) => $q->whereLike('address', '%'.addcslashes($s, '%_').'%'))
                 ->latest()->paginate(30)->withQueryString(),
         ]);
     }

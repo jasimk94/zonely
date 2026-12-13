@@ -1,0 +1,18 @@
+# Used only when the web server's document root is this project folder instead of public/
+# (some shared hosting plans cannot change it). Every request is served from public/, so
+# .env, storage/, vendor/ and source code are never reachable from the web.
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+    RewriteRule ^(\.well-known/.*)$ public/$1 [L]
+    RewriteCond %{REQUEST_URI} !^/public/
+    RewriteRule ^(.*)$ public/$1 [L]
+</IfModule>
+
+# Fallback if mod_rewrite is unavailable: refuse everything rather than expose files.
+<IfModule !mod_rewrite.c>
+    Require all denied
+</IfModule>
+
+<FilesMatch "^\.(?!well-known)|\.(env|log|sql|sqlite|sh|zip|bak)$">
+    Require all denied
+</FilesMatch>

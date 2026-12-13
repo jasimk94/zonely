@@ -16,6 +16,7 @@ Route::prefix('v1')->name('api.v1.')->group(function () {
 
     // Inbound mail webhook for temporary inboxes (HMAC-signed by the inbound processor).
     Route::post('/inbound/mail/{profile}', V1\InboundMailController::class)->middleware('throttle:inbound-mail')->name('inbound.mail');
+    Route::post('/inbound/raw/{profile}', V1\InboundRawMailController::class)->middleware('throttle:inbound-mail')->name('inbound.raw');
 
     // Revoking a token must keep working even when the plan no longer includes API access.
     Route::delete('/auth/token', [V1\AuthController::class, 'revoke'])->middleware(['auth:sanctum', 'throttle:api'])->name('auth.revoke');
