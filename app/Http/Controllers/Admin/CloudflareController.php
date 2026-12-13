@@ -4,8 +4,14 @@ namespace App\Http\Controllers\Admin;
 
 use App\Http\Controllers\Controller;
 use App\Models\CloudflareConnection;
+use App\Models\Domain;
 use App\Services\Audit\AuditLogger;
 use App\Services\Cloudflare\CloudflareConnectionService;
+use App\Services\Cloudflare\CloudflareDomainManager;
+use App\Services\Domains\DomainCapabilityService;
+use App\Services\Domains\DomainNameNormalizer;
+use App\Services\Domains\DomainService;
+use App\Support\Background;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -16,6 +22,8 @@ class CloudflareController extends Controller
 
     public function index(): View
     {
+        Background::autoSync(); // keep domains in step with Cloudflare even without cron
+
         return view('admin.cloudflare.index', [
             'connections' => CloudflareConnection::with(['zones' => fn ($q) => $q->with('domains:id,cloudflare_zone_id,name,public_id,status')->orderBy('name')])->latest()->get(),
             'fake' => config('services.cloudflare.driver') === 'fake',
@@ -54,20 +62,41 @@ class CloudflareController extends Controller
     {
         abort_unless(config('services.cloudflare.driver') === 'fake', 404);
         $data = $request->validate(['name' => 'required|string|max:253']);
-        $this->service->addLocalZone($connection, app(\App\Services\Domains\DomainNameNormalizer::class)->domain($data['name']));
+        $this->service->addLocalZone($connection, app(DomainNameNormalizer::class)->domain($data['name']));
         $this->service->importDomains($connection, $request->user());
 
         return back()->with('success', 'Local zone added (fake DNS mode).');
     }
 
-    public function destroy(CloudflareConnection $connection): RedirectResponse
+    /** Delete a connection directly after typing DELETE. Its domains stay, unlinked from Cloudflare. */
+    public function destroy(Request $request, CloudflareConnection $connection, CloudflareDomainManager $manager): RedirectResponse
     {
-        if ($connection->zones()->whereHas('domains')->exists()) {
-            return back()->withErrors(['general' => 'Detach domains from this connection\'s zones first.']);
-        }
-        $this->audit->log('cloudflare.connection_deleted', $connection, ['name' => $connection->name]);
-        $connection->delete();
+        CloudflareDomainManager::assertConfirmed($request->input('confirm'), 'DELETE');
+        $unlinked = $manager->deleteConnection($connection, $request->user());
 
-        return back()->with('success', 'Connection removed.');
+        return redirect()->route('admin.cloudflare')->with('success', "Connection removed. {$unlinked} domain(s) stay on the platform without a Cloudflare zone; nothing was deleted at Cloudflare.");
+    }
+
+    /** Add a domain directly: creates the zone in Cloudflare, lists it, and optionally turns services on. */
+    public function addDomain(Request $request, CloudflareConnection $connection, CloudflareDomainManager $manager, DomainService $domains, DomainCapabilityService $caps): RedirectResponse
+    {
+        $data = $request->validate(['name' => 'required|string|max:253', 'subdomain_enabled' => 'boolean', 'mail_enabled' => 'boolean']);
+        $name = app(DomainNameNormalizer::class)->domain($data['name']);
+        $zone = $manager->ensureZone($connection, $name, $request->user());
+        $domain = Domain::where('name', $zone->name)->first()
+            ?? $domains->restoreOrCreatePlatformDomain(['name' => $zone->name, 'cloudflare_zone_id' => $zone->id, 'status' => $zone->isActive() ? 'active' : 'pending'], $request->user());
+        if (! $domain->cloudflare_zone_id) {
+            $domains->updateSettings($domain, ['cloudflare_zone_id' => $zone->id], $request->user());
+        }
+        $caps->update($domain->refresh(), array_filter([
+            'subdomain_enabled' => $request->boolean('subdomain_enabled') ?: null,
+            'mail_enabled' => $request->boolean('mail_enabled') ?: null,
+        ]), [], $request->user());
+
+        $ns = implode(', ', $zone->name_servers ?? []);
+
+        return redirect()->route('admin.domains.show', $domain)->with('success', $zone->isActive()
+            ? "{$domain->name} added and active in Cloudflare."
+            : "{$domain->name} added to Cloudflare. Set its nameservers at the registrar to: {$ns}");
     }
 }

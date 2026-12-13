@@ -21,9 +21,21 @@ class CloudflareClient
     /** Verify the token is valid and active. */
     public function verifyToken(): array
     {
-        $path = $this->accountId ? "/accounts/{$this->accountId}/tokens/verify" : '/user/tokens/verify';
+        try {
+            return $this->get('/user/tokens/verify')['result'] ?? [];
+        } catch (ProviderException $e) {
+            // Account-owned tokens are verified on the account endpoint instead.
+            if ($this->accountId && in_array($e->httpStatus, [401, 403, 404], true)) {
+                return $this->get("/accounts/{$this->accountId}/tokens/verify")['result'] ?? [];
+            }
+            throw $e;
+        }
+    }
 
-        return $this->get($path)['result'] ?? [];
+    /** Same token, without restricting lists to one account (a token may cover several accounts). */
+    public function forAllAccounts(): static
+    {
+        return new static($this->apiToken);
     }
 
     /** @return array<int, array> all zones visible to the token */
@@ -48,6 +60,45 @@ class CloudflareClient
     public function getZone(string $zoneId): array
     {
         return $this->get("/zones/{$zoneId}")['result'];
+    }
+
+    /** The zone with exactly this name, or null. */
+    public function findZoneByName(string $name): ?array
+    {
+        $query = ['name' => $name, 'per_page' => 5];
+        if ($this->accountId) {
+            $query['account.id'] = $this->accountId;
+        }
+
+        return $this->get('/zones', $query)['result'][0] ?? null;
+    }
+
+    /** First account the token can see (used when no zone exists yet to learn the account id). */
+    public function firstAccountId(): ?string
+    {
+        return $this->get('/accounts', ['per_page' => 5])['result'][0]['id'] ?? null;
+    }
+
+    /**
+     * Adds a domain to the Cloudflare account (full setup). Cloudflare assigns two nameservers that the
+     * domain owner must set at the registrar; the zone stays "pending" until that is done.
+     * Needs the token permission Zone → Zone → Edit.
+     */
+    public function createZone(string $accountId, string $name): array
+    {
+        return $this->send('post', '/zones', ['name' => $name, 'account' => ['id' => $accountId], 'type' => 'full'])['result'];
+    }
+
+    /** Removes a zone (and all its DNS records) from Cloudflare. Needs Zone → Zone → Edit. */
+    public function deleteZone(string $zoneId): void
+    {
+        $this->send('delete', "/zones/{$zoneId}");
+    }
+
+    /** Asks Cloudflare to re-check the nameservers of a pending zone now (rate limited by Cloudflare). */
+    public function recheckNameservers(string $zoneId): void
+    {
+        $this->send('put', "/zones/{$zoneId}/activation_check", new \stdClass);
     }
 
     public function listDnsRecords(string $zoneId, array $filters = []): array
@@ -122,14 +173,19 @@ class CloudflareClient
         Log::warning('Cloudflare API error', ['path' => $path, 'status' => $status, 'errors' => $errors]);
 
         $isMail = str_contains($path, '/email/routing') || str_contains($path, '/workers/');
+        $isZone = $path === '/zones' || preg_match('#^/zones/[^/]+(/activation_check)?$#', $path) === 1 || $path === '/accounts';
         $safe = match (true) {
             ($status === 401 || $status === 403) && $isMail => 'Cloudflare refused the mail setup: the API token needs the Email Routing Rules, Zone Settings and Workers Scripts permissions.',
+            ($status === 401 || $status === 403) && $isZone => 'Cloudflare refused: to add or delete domains the API token needs the Zone → Zone → Edit permission (and Account read access).',
             $status === 401, $status === 403 => 'Cloudflare rejected the API token or it lacks the required permission.',
+            str_contains($errors, '1061') => 'This domain already exists in a Cloudflare account.',
+            str_contains($errors, '1097') || str_contains($errors, '1099') => 'Cloudflare does not accept this domain name (it must be a registered domain such as example.com).',
             $status === 404 => 'The Cloudflare zone or record was not found.',
             $status === 429 => 'Cloudflare rate limit reached. The operation will be retried.',
             $status >= 500 => 'Cloudflare is temporarily unavailable. The operation will be retried.',
             str_contains($errors, '81053') || str_contains($errors, '81057') || str_contains($errors, '81058') => 'A conflicting DNS record already exists for this name.',
             $isMail => 'Cloudflare rejected the mail setup: '.Str::limit($errors, 160),
+            $isZone => 'Cloudflare rejected the request: '.Str::limit($errors, 160),
             default => 'Cloudflare rejected the DNS change. Check the record name and value.',
         };
 
@@ -183,6 +239,12 @@ class CloudflareClient
 
             return $this->send('post', "/zones/{$zoneId}/email/routing/enable", new \stdClass)['result'] ?? [];
         }
+    }
+
+    /** The zone's catch-all Email Routing rule. */
+    public function getCatchAll(string $zoneId): array
+    {
+        return $this->get("/zones/{$zoneId}/email/routing/rules/catch_all")['result'] ?? [];
     }
 
     /** Sends every address of the zone (catch-all) to a Worker. */

@@ -14,6 +14,7 @@ use App\Models\Subscription;
 use App\Models\SupportTicket;
 use App\Models\TempInbox;
 use App\Models\User;
+use App\Support\Background;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\View\View;
@@ -23,6 +24,8 @@ class DashboardController extends Controller
 {
     public function index(): View
     {
+        Background::autoSync(); // keep domains in step with Cloudflare even without cron
+
         return view('admin.dashboard', [
             'stats' => [
                 'customers' => User::where('role', User::ROLE_CUSTOMER)->count(),

@@ -15,6 +15,7 @@ use App\Services\Notifications\Notifier;
 use App\Services\Plans\EntitlementService;
 use App\Services\Subdomains\LabelValidator;
 use App\Services\Wallet\WalletService;
+use App\Support\Background;
 use App\Support\Money;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -46,6 +47,13 @@ class MailboxService
             if (! $forwardTo || ! filter_var($forwardTo, FILTER_VALIDATE_EMAIL)) {
                 throw ServiceException::make('invalid_forward_to', 'Enter a valid destination email address.', 'forward_to');
             }
+        }
+        // Email accounts live only on the built-in mail server: move a Mail-enabled domain that still
+        // uses another (older) provider profile onto it first.
+        $domain->loadMissing(['capabilities', 'mailDomain.provider']);
+        if ($domain->capabilities?->mail_enabled && $domain->mailDomain?->provider?->driver !== 'local_mail') {
+            BuiltInMail::enableForDomain($domain);
+            $domain->unsetRelation('mailDomain');
         }
         $address = $localPart.'@'.$domain->name;
         if ($forwardTo && strtolower($forwardTo) === $address) {
@@ -97,13 +105,13 @@ class MailboxService
         if ($mailbox->loadMissing('mailDomain.provider')->mailDomain?->provider?->driver === 'local_mail') {
             MailboxProviderAction::dispatchSync($mailbox->id, 'create', $password);
         } else {
-            MailboxProviderAction::dispatch($mailbox->id, 'create', $password)->afterCommit();
+            Background::dispatch(new MailboxProviderAction($mailbox->id, 'create', $password), true);
         }
 
         // Make sure Cloudflare routes this domain's mail to the built-in server.
         $mailDomain = $mailbox->mailDomain;
         if ($mailDomain && $mailDomain->routing_status !== 'active' && $mailDomain->provider?->driver === 'local_mail') {
-            SetupMailRouting::dispatch($mailDomain->id)->afterCommit();
+            Background::dispatch(new SetupMailRouting($mailDomain->id), true);
         }
 
         return [$mailbox->refresh(), $password];
@@ -117,7 +125,7 @@ class MailboxService
         $mailbox->update(['status' => 'suspended', 'last_error' => $reason ?: null]);
         $this->audit->log('mailbox.suspended', $mailbox, ['reason' => $reason], $actor);
         if ($mailbox->provider_mailbox_id) {
-            MailboxProviderAction::dispatch($mailbox->id, 'suspend');
+            Background::dispatch(new MailboxProviderAction($mailbox->id, 'suspend'));
         }
     }
 
@@ -134,7 +142,7 @@ class MailboxService
         $mailbox->update(['status' => 'active', 'last_error' => null]);
         $this->audit->log('mailbox.resumed', $mailbox, [], $actor);
         if ($wasSuspended && $mailbox->provider_mailbox_id) {
-            MailboxProviderAction::dispatch($mailbox->id, 'resume');
+            Background::dispatch(new MailboxProviderAction($mailbox->id, 'resume'));
         }
     }
 
@@ -145,7 +153,7 @@ class MailboxService
         }
         $mailbox->update(['status' => 'deleting']);
         $this->audit->log('mailbox.delete_requested', $mailbox, ['address' => $mailbox->address], $actor);
-        MailboxProviderAction::dispatch($mailbox->id, 'delete');
+        Background::dispatch(new MailboxProviderAction($mailbox->id, 'delete'));
     }
 
     public static function yearlyPrice(Domain $domain): string
@@ -238,7 +246,7 @@ class MailboxService
             throw ServiceException::make('not_resettable', 'The password can only be reset on an active mailbox.', 'general', 409);
         }
         $password = $this->generatePassword();
-        MailboxProviderAction::dispatch($mailbox->id, 'reset_password', $password);
+        Background::dispatch(new MailboxProviderAction($mailbox->id, 'reset_password', $password));
         $this->audit->log('mailbox.password_reset', $mailbox, [], $actor);
 
         return $password;
@@ -249,7 +257,7 @@ class MailboxService
         if ($mailbox->type !== 'mailbox' || ! $mailbox->provider_mailbox_id) {
             return;
         }
-        MailboxProviderAction::dispatch($mailbox->id, 'sync_usage');
+        Background::dispatch(new MailboxProviderAction($mailbox->id, 'sync_usage'));
     }
 
     public function validateLocalPart(string $input): string

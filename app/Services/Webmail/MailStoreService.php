@@ -7,8 +7,11 @@ use App\Jobs\SendOutgoingMail;
 use App\Models\MailAttachment;
 use App\Models\Mailbox;
 use App\Models\MailMessage;
+use App\Support\Background;
 use App\Support\HtmlSanitizer;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -155,7 +158,7 @@ class MailStoreService
             }
         }
         if ($external) {
-            SendOutgoingMail::dispatch($sent->id, $external);
+            Background::dispatch(new SendOutgoingMail($sent->id, $external));
         } else {
             $sent->update(['delivery_status' => $localFailures ? 'failed' : 'sent', 'delivery_error' => $localFailures ? 'Not delivered to: '.implode(', ', $localFailures) : null]);
         }
@@ -194,15 +197,24 @@ class MailStoreService
         $q = MailMessage::where('mailbox_id', $box->id)->whereIn('public_id', array_slice($publicIds, 0, 500));
         $n = 0;
         switch ($action) {
-            case 'read': $n = $q->update(['is_read' => true]); break;
-            case 'unread': $n = $q->update(['is_read' => false]); break;
-            case 'star': $n = $q->update(['is_starred' => true]); break;
-            case 'unstar': $n = $q->update(['is_starred' => false]); break;
-            case 'important': $n = $q->update(['is_important' => true]); break;
-            case 'unimportant': $n = $q->update(['is_important' => false]); break;
-            case 'archive': $n = $this->move($q, 'archive'); break;
-            case 'inbox': $n = $this->move($q, 'inbox'); break;
-            case 'trash': $n = $this->move($q, 'trash'); break;
+            case 'read': $n = $q->update(['is_read' => true]);
+                break;
+            case 'unread': $n = $q->update(['is_read' => false]);
+                break;
+            case 'star': $n = $q->update(['is_starred' => true]);
+                break;
+            case 'unstar': $n = $q->update(['is_starred' => false]);
+                break;
+            case 'important': $n = $q->update(['is_important' => true]);
+                break;
+            case 'unimportant': $n = $q->update(['is_important' => false]);
+                break;
+            case 'archive': $n = $this->move($q, 'archive');
+                break;
+            case 'inbox': $n = $this->move($q, 'inbox');
+                break;
+            case 'trash': $n = $this->move($q, 'trash');
+                break;
             case 'spam':
                 $senders = (clone $q)->whereNotIn('folder', ['sent', 'drafts'])->pluck('from_address')->map(fn ($a) => strtolower($a))->all();
                 $n = $this->move($q->whereNotIn('folder', ['sent', 'drafts']), 'spam');
@@ -313,14 +325,14 @@ class MailStoreService
         if (empty($ar['enabled']) || empty($ar['body'])) {
             return;
         }
-        if (! empty($ar['until']) && now()->gt(\Illuminate\Support\Carbon::parse($ar['until'])->endOfDay())) {
+        if (! empty($ar['until']) && now()->gt(Carbon::parse($ar['until'])->endOfDay())) {
             return;
         }
         $from = strtolower($msg->from_address);
         if ($from === $box->address || preg_match('/^(no-?reply|mailer-daemon|postmaster|bounce)/i', $from)) {
             return;
         }
-        if (! \Illuminate\Support\Facades\Cache::add('autoreply:'.$box->id.':'.sha1($from), 1, now()->addDay())) {
+        if (! Cache::add('autoreply:'.$box->id.':'.sha1($from), 1, now()->addDay())) {
             return; // at most one auto-reply per sender per day
         }
         try {

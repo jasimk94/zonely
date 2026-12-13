@@ -8,6 +8,7 @@ use App\Models\MailDomain;
 use App\Models\MailProviderProfile;
 use App\Models\Setting;
 use App\Models\User;
+use App\Support\Background;
 use Illuminate\Support\Str;
 
 /**
@@ -99,7 +100,7 @@ class BuiltInMail
             $mailDomain = app(MailDomainService::class)->configure($domain, $profile, $actor, false);
         }
         $mailDomain->update(['routing_status' => 'pending', 'routing_error' => null]);
-        SetupMailRouting::dispatch($mailDomain->id);
+        Background::dispatch(new SetupMailRouting($mailDomain->id));
 
         return $mailDomain;
     }

@@ -25,6 +25,24 @@ class DomainService
     ) {}
 
     /** Admin adds a platform-owned (parent) domain. Both services start OFF. */
+    /** Like createPlatformDomain, but brings back a previously removed domain of the same name. */
+    public function restoreOrCreatePlatformDomain(array $data, User $actor): Domain
+    {
+        $name = $this->normalizer->domain($data['name']);
+        $old = Domain::onlyTrashed()->where('name', $name)->first();
+        if (! $old) {
+            return $this->createPlatformDomain($data, $actor);
+        }
+        $old->restore();
+        $old->update(array_filter([
+            'cloudflare_zone_id' => $data['cloudflare_zone_id'] ?? null,
+            'status' => $data['status'] ?? 'pending',
+        ], fn ($v) => $v !== null));
+        $this->audit->log('domain.restored', $old, ['name' => $name], $actor);
+
+        return $old->load('capabilities');
+    }
+
     public function createPlatformDomain(array $data, User $actor): Domain
     {
         $name = $this->normalizer->domain($data['name']);
@@ -97,7 +115,7 @@ class DomainService
         $name = $this->normalizer->domain($input);
         $this->assertUnclaimed($name);
 
-        return DB::transaction(function () use ($user, $name, $dnsMode, $zone) {
+        return DB::transaction(function () use ($user, $name, $zone) {
             $domain = Domain::create([
                 'name' => $name,
                 'unicode_name' => $this->normalizer->toUnicode($name),

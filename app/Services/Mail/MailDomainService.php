@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Services\Audit\AuditLogger;
 use App\Services\Dns\DnsResolver;
 use App\Services\MailProviders\MailProviderManager;
+use App\Support\Background;
 
 /**
  * Attaches a mail-provider routing profile to a domain, registers the domain with the provider and
@@ -48,7 +49,7 @@ class MailDomainService
         $this->audit->log('mail_domain.configured', $mailDomain, ['domain' => $domain->name, 'profile' => $profile->name], $actor);
 
         if ($publishDns && $domain->dns_mode === 'cloudflare' && $domain->cloudflare_zone_id) {
-            PublishMailDnsRecords::dispatch($mailDomain->id);
+            Background::dispatch(new PublishMailDnsRecords($mailDomain->id));
         }
 
         return $mailDomain;

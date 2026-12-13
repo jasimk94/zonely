@@ -8,6 +8,7 @@ use App\Models\MailDomain;
 use App\Services\Audit\AuditLogger;
 use App\Services\Mail\BuiltInMail;
 use App\Services\Mail\SmtpSettings;
+use App\Support\Background;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
@@ -81,7 +82,7 @@ class MailServerController extends Controller
         if ($id) {
             $md = MailDomain::findOrFail($id);
             $md->update(['routing_status' => 'pending', 'routing_error' => null]);
-            SetupMailRouting::dispatch($md->id);
+            Background::dispatch(new SetupMailRouting($md->id));
         } else {
             $this->setupAll();
         }
@@ -93,7 +94,7 @@ class MailServerController extends Controller
     {
         MailDomain::where('mail_provider_profile_id', BuiltInMail::profile()->id)->each(function (MailDomain $md) {
             $md->update(['routing_status' => 'pending', 'routing_error' => null]);
-            SetupMailRouting::dispatch($md->id);
+            Background::dispatch(new SetupMailRouting($md->id));
         });
     }
 }

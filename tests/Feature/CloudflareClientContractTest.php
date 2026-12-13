@@ -7,6 +7,7 @@ use App\Services\Cloudflare\CloudflareClient;
 use App\Services\Cloudflare\CloudflareDnsProvider;
 use App\Services\Dns\DnsRecordData;
 use Illuminate\Http\Client\ConnectionException;
+use Illuminate\Http\Client\Factory;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
@@ -86,7 +87,7 @@ class CloudflareClientContractTest extends TestCase
             [502, [], 'temporarily unavailable', true],
         ];
         foreach ($cases as [$status, $errors, $text, $retry]) {
-            Http::swap(new \Illuminate\Http\Client\Factory);
+            Http::swap(new Factory);
             Http::fake(['*' => Http::response(['success' => false, 'errors' => $errors], $status)]);
             try {
                 $this->provider()->createRecord('z1', new DnsRecordData('A', 'x.example.com', '203.0.113.1'));
@@ -112,9 +113,17 @@ class CloudflareClientContractTest extends TestCase
 
     public function test_token_verification_endpoint(): void
     {
-        Http::fake([self::API.'/accounts/acc_1/tokens/verify' => Http::response($this->ok(['id' => 'tok', 'status' => 'active']))]);
+        // User token: verified on /user/tokens/verify even when the account id is known.
+        Http::fake([self::API.'/user/tokens/verify' => Http::response($this->ok(['id' => 'tok', 'status' => 'active']))]);
         $this->assertSame('active', (new CloudflareClient('t', 'acc_1'))->verifyToken()['status']);
-        Http::swap(new \Illuminate\Http\Client\Factory);
+        Http::swap(new Factory);
+        // Account-owned token: the user endpoint refuses it, the account endpoint accepts it.
+        Http::fake([
+            self::API.'/user/tokens/verify' => Http::response(['success' => false, 'errors' => [['code' => 1000, 'message' => 'Invalid API Token']]], 401),
+            self::API.'/accounts/acc_1/tokens/verify' => Http::response($this->ok(['id' => 'tok', 'status' => 'active'])),
+        ]);
+        $this->assertSame('active', (new CloudflareClient('t', 'acc_1'))->verifyToken()['status']);
+        Http::swap(new Factory);
         Http::fake([self::API.'/user/tokens/verify' => Http::response($this->ok(['id' => 'tok', 'status' => 'active']))]);
         $this->assertSame('active', (new CloudflareClient('t'))->verifyToken()['status']);
     }

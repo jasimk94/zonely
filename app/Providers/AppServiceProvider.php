@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Models\Invoice;
 use App\Models\Mailbox;
 use App\Models\Order;
+use App\Models\Setting;
 use App\Models\Subdomain;
 use App\Models\Subscription;
 use App\Models\SupportTicket;
@@ -14,8 +15,13 @@ use App\Policies\OwnedResourcePolicy;
 use App\Services\Dns\DnsResolver;
 use App\Services\Dns\FakeDnsResolver;
 use App\Services\Dns\SystemDnsResolver;
+use App\Services\Mail\SmtpSettings;
+use App\Services\Notifications\Notifier;
+use App\Services\Payments\BkashSettings;
 use App\Services\Registrar\NullRegistrar;
 use App\Services\Registrar\RegistrarInterface;
+use App\Services\Subscriptions\SubscriptionService;
+use App\Support\Background;
 use Illuminate\Auth\Events\Login;
 use Illuminate\Auth\Events\Registered;
 use Illuminate\Cache\RateLimiting\Limit;
@@ -23,6 +29,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Gate;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -39,15 +46,19 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        // Queue worker heartbeat: without one, jobs run directly after the response (App\Support\Background).
+        Queue::looping(fn () => Background::queueBeat());
+        Queue::after(fn () => Background::queueBeat());
+
         // Admin SMTP server (Admin → Settings → SMTP) becomes the default mailer when enabled.
-        \App\Services\Mail\SmtpSettings::apply();
+        SmtpSettings::apply();
 
         // bKash credentials from Admin → Payments → bKash replace the .env values when turned on.
-        \App\Services\Payments\BkashSettings::apply();
+        BkashSettings::apply();
 
         // Admin-managed temporary mail policy overrides config defaults.
         rescue(function () {
-            if ($policy = \App\Models\Setting::get('temp_mail_policy')) {
+            if ($policy = Setting::get('temp_mail_policy')) {
                 config(['platform.temp_mail' => array_merge(config('platform.temp_mail'), $policy)]);
             }
         }, null, false);
@@ -81,8 +92,8 @@ class AppServiceProvider extends ServiceProvider
         });
         Event::listen(Registered::class, function (Registered $event) {
             if ($event->user instanceof User) {
-                app(\App\Services\Subscriptions\SubscriptionService::class)->startDefault($event->user);
-                app(\App\Services\Notifications\Notifier::class)->send($event->user, 'welcome');
+                app(SubscriptionService::class)->startDefault($event->user);
+                app(Notifier::class)->send($event->user, 'welcome');
             }
         });
     }

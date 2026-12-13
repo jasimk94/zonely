@@ -13,6 +13,7 @@ use App\Services\Audit\AuditLogger;
 use App\Services\Notifications\Notifier;
 use App\Services\Plans\EntitlementService;
 use App\Services\Wallet\WalletService;
+use App\Support\Background;
 use App\Support\Money;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -77,7 +78,7 @@ class DomainLifecycleService
             $subdomain->update(['expires_at' => $newExpiry, 'renewed_at' => now()] + ($wasExpired ? ['status' => 'pending', 'last_error' => null, 'provision_attempts' => 0] : []));
             $this->audit->log('domain.renewed', $subdomain, ['years' => $years, 'price' => $price, 'expires_at' => $newExpiry->toDateString()], $actor);
             if ($wasExpired) {
-                ProvisionSubdomainDns::dispatch($subdomain->id)->afterCommit();
+                Background::dispatch(new ProvisionSubdomainDns($subdomain->id), true);
             }
 
             return $subdomain;
@@ -105,7 +106,7 @@ class DomainLifecycleService
             }
             $subdomain->update(['nameserver_mode' => 'platform', 'nameservers' => null, 'status' => 'pending']);
             $this->audit->log('domain.nameservers_reset', $subdomain, [], $actor);
-            ApplySubdomainNameservers::dispatch($subdomain->id);
+            Background::dispatch(new ApplySubdomainNameservers($subdomain->id));
 
             return $subdomain;
         }
@@ -130,7 +131,7 @@ class DomainLifecycleService
         }
         $subdomain->update(['nameserver_mode' => 'custom', 'nameservers' => $clean, 'status' => 'pending']);
         $this->audit->log('domain.nameservers_custom', $subdomain, ['nameservers' => $clean], $actor);
-        ApplySubdomainNameservers::dispatch($subdomain->id);
+        Background::dispatch(new ApplySubdomainNameservers($subdomain->id));
 
         return $subdomain;
     }
@@ -169,7 +170,7 @@ class DomainLifecycleService
                 }
                 $s->update(['status' => 'expired', 'last_error' => 'Expired on '.$s->expires_at->toDateString().'. Renew to restore DNS.']);
                 $this->audit->log('domain.expired', $s);
-                SuspendSubdomainDns::dispatch($s->id);
+                Background::dispatch(new SuspendSubdomainDns($s->id));
                 $this->notifier->send($s->user, 'domain_expired', ['fqdn' => $s->fqdn]);
                 $counts['expired']++;
             });

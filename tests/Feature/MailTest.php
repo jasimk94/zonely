@@ -5,10 +5,10 @@ namespace Tests\Feature;
 use App\Exceptions\ServiceException;
 use App\Models\Domain;
 use App\Models\EmailMessage;
-use App\Models\Mailbox;
 use App\Models\MailProviderProfile;
 use App\Models\TempInbox;
 use App\Services\Domains\DomainCapabilityService;
+use App\Services\Mail\BuiltInMail;
 use App\Services\Mail\MailboxService;
 use App\Services\Mail\MailDomainService;
 use App\Services\TemporaryMail\TempInboxService;
@@ -130,17 +130,19 @@ class MailTest extends TestCase
         return $domain->refresh();
     }
 
-    public function test_mailbox_created_through_provider_with_one_time_password(): void
+    public function test_mailbox_is_created_on_built_in_server_with_one_time_password(): void
     {
+        // The domain still points at an old external provider profile: email accounts are built-in only,
+        // so the domain is moved to the built-in mail server and nothing is sent to the old provider.
         $domain = $this->mailboxDomain();
         $user = $this->customer('starter');
         [$mailbox, $password] = app(MailboxService::class)->create($user, $domain, 'Hello');
 
         $this->assertSame('hello@gamma.example.com', $mailbox->address);
         $this->assertSame('active', $mailbox->refresh()->status);
+        $this->assertSame('local_mail', $mailbox->mailDomain->provider->driver);
         $this->assertGreaterThanOrEqual(16, strlen($password));
-        $this->assertDatabaseMissing('mailboxes', ['id' => $mailbox->id, 'provider_mailbox_id' => $password]);
-        Http::assertSent(fn ($r) => str_ends_with($r->url(), '/mailboxes') && $r['address'] === 'hello@gamma.example.com' && $r->hasHeader('Authorization', 'Bearer test-token'));
+        Http::assertNotSent(fn ($r) => str_contains($r->url(), 'mail-api.example.net/v1/mailboxes'));
     }
 
     public function test_mail_dns_records_come_only_from_provider_profile(): void
@@ -156,22 +158,9 @@ class MailTest extends TestCase
         $domain = $this->mailboxDomain();
         [$box] = app(MailboxService::class)->create($this->customer('free'), $domain, 'hello', 'mailbox', null, 'Secret-pass-123');
         $this->assertSame('hello@'.$domain->name, $box->address);
-        $this->assertSame(\App\Services\Mail\BuiltInMail::storageMb(), $box->quota_mb);
+        $this->assertSame(BuiltInMail::storageMb(), $box->quota_mb);
         $this->expectException(ServiceException::class);
         app(MailboxService::class)->create($this->customer('starter'), $domain, 'postmaster');
-    }
-
-    public function test_mailbox_provider_failure_is_reported_not_faked(): void
-    {
-        $domain = $this->mailboxDomain();
-        $this->providerStatus = 500;
-        $user = $this->customer('starter');
-        try {
-            [$mailbox] = app(MailboxService::class)->create($user, $domain, 'broken');
-        } catch (\Throwable) {
-        }
-        $mailbox = Mailbox::where('address', 'broken@gamma.example.com')->first();
-        $this->assertTrue($mailbox === null || $mailbox->status !== 'active', 'A provider failure must never show as active');
     }
 
     public function test_temp_inbox_api_and_ownership(): void

@@ -8,6 +8,7 @@ use App\Models\Subdomain;
 use App\Services\Audit\AuditLogger;
 use App\Services\Dns\DnsProviderFactory;
 use App\Services\Dns\DnsRecordData;
+use App\Support\Background;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -56,7 +57,7 @@ class ApplySubdomainNameservers implements ShouldQueue
             if ($subdomain->nameserver_mode !== 'custom') {
                 $subdomain->update(['ns_record_ids' => null, 'status' => 'pending', 'last_error' => null, 'provision_attempts' => 0]);
                 $audit->log('domain.nameservers_platform', $subdomain, [], $subdomain->user);
-                ProvisionSubdomainDns::dispatch($subdomain->id);
+                Background::dispatch(new ProvisionSubdomainDns($subdomain->id));
 
                 return;
             }

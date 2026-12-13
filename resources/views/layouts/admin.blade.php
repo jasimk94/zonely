@@ -43,6 +43,16 @@
     </header>
     <main class="mx-auto max-w-7xl px-4 py-8 sm:px-6">
         <x-flash />
+        @if (auth()->user()?->isSuperAdmin() && ! app()->runningUnitTests() && ! \App\Support\Background::schedulerAlive())
+            <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900" x-data="{ open: false }">
+                <p><strong>The cron job is not running.</strong> Domains, DNS records and mail setup still work (they run directly after each action), but renewals, reminders and the 15-minute Cloudflare sync need cron.
+                    <button type="button" class="font-medium underline" @click="open = !open">How to fix</button></p>
+                <div x-show="open" x-cloak class="mt-2 space-y-1 text-xs">
+                    <p>Add this cron job (hPanel → Advanced → Cron Jobs, cPanel → Cron Jobs, or <span class="font-mono">crontab -e</span>), every minute:</p>
+                    <p class="break-all rounded bg-white px-2 py-1 font-mono">* * * * * cd {{ base_path() }} && php artisan schedule:run >> /dev/null 2>&1</p>
+                </div>
+            </div>
+        @endif
         @yield('content')
     </main>
 </div>

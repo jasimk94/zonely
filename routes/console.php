@@ -2,14 +2,22 @@
 
 use App\Jobs\CheckMailDns;
 use App\Models\Domain;
-use App\Models\MailDomain;
 use App\Models\Mailbox;
+use App\Models\MailDomain;
+use App\Models\User;
 use App\Services\Domains\DomainService;
 use App\Services\Mail\MailboxService;
+use App\Services\Mail\RawInboundMail;
 use App\Services\Payments\CheckoutService;
+use App\Services\Subdomains\DomainLifecycleService;
 use App\Services\Subscriptions\SubscriptionService;
+use App\Services\TemporaryMail\InboundMailService;
 use App\Services\TemporaryMail\TempInboxService;
+use App\Support\Background;
+use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 
 Artisan::command('subscriptions:lifecycle', function (SubscriptionService $service) {
@@ -50,7 +58,7 @@ Schedule::command('mail:sync-usage')->dailyAt('02:30');
 Schedule::command('queue:prune-failed --hours=720')->daily();
 Schedule::command('sanctum:prune-expired --hours=24')->daily();
 
-Artisan::command('domains:expirations', function (\App\Services\Subdomains\DomainLifecycleService $service) {
+Artisan::command('domains:expirations', function (DomainLifecycleService $service) {
     $this->info(json_encode($service->processExpirations()));
 })->purpose('Send domain expiry reminders, auto-renew from balance, expire unpaid domains (nothing is deleted)');
 
@@ -68,19 +76,19 @@ Schedule::command('mail:expirations')->hourly()->withoutOverlapping();
 | inbox on this platform. Prints nothing on success (any output would make the mail server bounce).
 | Exit code 75 (temporary failure) asks the mail server to retry later.
 */
-Artisan::command('mail:pipe {--to=* : Envelope recipient(s); detected from headers when omitted} {--file= : Read the message from a file instead of STDIN}', function (\App\Services\TemporaryMail\InboundMailService $inbound) {
+Artisan::command('mail:pipe {--to=* : Envelope recipient(s); detected from headers when omitted} {--file= : Read the message from a file instead of STDIN}', function (InboundMailService $inbound) {
     $limit = (int) config('platform.temp_mail.max_message_bytes', 10485760) * 3 + 1;
     $raw = $this->option('file') ? @file_get_contents($this->option('file'), false, null, 0, $limit) : stream_get_contents(STDIN, $limit);
     if ($raw === false || trim($raw) === '') {
         return 0;
     }
     try {
-        $r = app(\App\Services\Mail\RawInboundMail::class)->deliver($raw, (array) $this->option('to'));
-        \Illuminate\Support\Facades\Log::info('mail:pipe', $r);
+        $r = app(RawInboundMail::class)->deliver($raw, (array) $this->option('to'));
+        Log::info('mail:pipe', $r);
 
         return 0;
-    } catch (\Illuminate\Database\QueryException $e) {
-        \Illuminate\Support\Facades\Log::error('mail:pipe database unavailable', ['error' => $e->getMessage()]);
+    } catch (QueryException $e) {
+        Log::error('mail:pipe database unavailable', ['error' => $e->getMessage()]);
 
         return 75; // EX_TEMPFAIL: the mail server keeps the message and retries
     }
@@ -99,7 +107,7 @@ Artisan::command('app:create-admin {email} {--name=Administrator} {--password=}'
 
         return 1;
     }
-    $user = \App\Models\User::firstOrNew(['email' => $email]);
+    $user = User::firstOrNew(['email' => $email]);
     $user->fill(['name' => $user->name ?: $this->option('name'), 'password' => $password])
         ->forceFill(['role' => 'super_admin', 'email_verified_at' => now(), 'status' => 'active'])->save();
     $this->info("Super admin ready: {$email}");
@@ -111,7 +119,7 @@ Artisan::command('app:create-admin {email} {--name=Administrator} {--password=}'
 | Shared hosting has no always-on process. With QUEUE_WORK_FROM_SCHEDULER=true, the per-minute
 | cron (schedule:run) also processes queued jobs for up to ~50 seconds.
 */
-if (env('QUEUE_WORK_FROM_SCHEDULER', false)) {
+if (env('QUEUE_WORK_FROM_SCHEDULER', true)) {
     Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=5 --sleep=1')->everyMinute()->withoutOverlapping(5);
 }
 
@@ -119,15 +127,12 @@ if (env('QUEUE_WORK_FROM_SCHEDULER', false)) {
 | Keep the admin domain list in step with Cloudflare: new zones added in the Cloudflare
 | account are listed automatically (services stay OFF until the admin enables them).
 */
-Artisan::command('cloudflare:sync', function (\App\Services\Cloudflare\CloudflareConnectionService $service) {
-    foreach (\App\Models\CloudflareConnection::where('status', 'active')->get() as $connection) {
-        try {
-            [$zones, $imported] = $service->syncAndImport($connection);
-            $this->line("{$connection->name}: {$zones} zone(s), {$imported} new domain(s)");
-        } catch (\App\Exceptions\ProviderException $e) {
-            $connection->update(['last_error' => $e->safeMessage]);
-            $this->error("{$connection->name}: {$e->safeMessage}");
-        }
+Artisan::command('cloudflare:sync', function () {
+    foreach (Background::syncCloudflare() as $line) {
+        $this->line($line);
     }
-})->purpose('Sync Cloudflare zones and list new ones as domains');
-Schedule::command('cloudflare:sync')->hourly()->withoutOverlapping();
+})->purpose('Sync Cloudflare zones, list new ones as domains and finish any pending mail setup');
+Schedule::command('cloudflare:sync')->everyFifteenMinutes()->withoutOverlapping();
+
+// Heartbeat: lets the admin panel tell whether the cron job runs (see App\Support\Background).
+Schedule::call(fn () => Cache::put('heartbeat:scheduler', now()->timestamp, 86400))->everyMinute()->name('heartbeat');

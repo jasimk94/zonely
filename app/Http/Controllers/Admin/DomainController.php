@@ -7,6 +7,7 @@ use App\Http\Controllers\Controller;
 use App\Jobs\CheckMailDns;
 use App\Jobs\PublishMailDnsRecords;
 use App\Models\AuditLog;
+use App\Models\CloudflareConnection;
 use App\Models\CloudflareZone;
 use App\Models\Domain;
 use App\Models\Mailbox;
@@ -14,11 +15,15 @@ use App\Models\Plan;
 use App\Models\Subdomain;
 use App\Models\Tenant;
 use App\Services\Audit\AuditLogger;
+use App\Services\Cloudflare\CloudflareDomainManager;
 use App\Services\Dns\TargetValidator;
 use App\Services\Domains\DomainCapabilityService;
+use App\Services\Domains\DomainHealthService;
+use App\Services\Domains\DomainNameNormalizer;
 use App\Services\Domains\DomainService;
 use App\Services\Mail\BuiltInMail;
 use App\Services\Mail\MailDomainService;
+use App\Support\Background;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -34,6 +39,7 @@ class DomainController extends Controller
 
     public function index(Request $request): View
     {
+        Background::autoSync(); // keep domains in step with Cloudflare even without cron
         $q = Domain::query()->with(['capabilities', 'zone', 'tenant', 'owner', 'mailDomain'])
             ->withCount(['subdomains' => fn ($s) => $s->whereIn('status', Subdomain::COUNTED_STATUSES)])
             ->when($request->query('q'), fn ($q, $s) => $q->whereLike('name', '%'.addcslashes($s, '%_').'%'))
@@ -56,7 +62,15 @@ class DomainController extends Controller
     public function store(Request $request, AuditLogger $audit): RedirectResponse
     {
         $data = $this->validated($request, true);
-        $domain = $this->domains->createPlatformDomain($data, $request->user());
+        // "Create in Cloudflare": add the zone directly in the chosen account when no zone was picked.
+        $connectionId = $request->validate(['cloudflare_connection_id' => 'nullable|exists:cloudflare_connections,id'])['cloudflare_connection_id'] ?? null;
+        if (empty($data['cloudflare_zone_id']) && $connectionId) {
+            $name = app(DomainNameNormalizer::class)->domain($data['name']);
+            $zone = app(CloudflareDomainManager::class)->ensureZone(CloudflareConnection::findOrFail($connectionId), $name, $request->user());
+            $data['cloudflare_zone_id'] = $zone->id;
+            $data['status'] ??= $zone->isActive() ? 'active' : 'pending';
+        }
+        $domain = $this->domains->restoreOrCreatePlatformDomain($data, $request->user());
         if (! empty($data['plan_ids'])) {
             $domain->plans()->sync($data['plan_ids']);
         }
@@ -170,7 +184,7 @@ class DomainController extends Controller
     public function publishMailDns(Domain $domain): RedirectResponse
     {
         abort_unless($domain->mailDomain && $domain->zone, 404);
-        PublishMailDnsRecords::dispatch($domain->mailDomain->id);
+        Background::dispatch(new PublishMailDnsRecords($domain->mailDomain->id));
 
         return back()->with('success', 'Publishing provider DNS records through Cloudflare.');
     }
@@ -178,7 +192,7 @@ class DomainController extends Controller
     public function checkMailDns(Domain $domain): RedirectResponse
     {
         abort_unless($domain->mailDomain, 404);
-        CheckMailDns::dispatch($domain->mailDomain->id);
+        Background::dispatch(new CheckMailDns($domain->mailDomain->id));
 
         return back()->with('success', 'Mail DNS check queued.');
     }
@@ -200,6 +214,26 @@ class DomainController extends Controller
         return back()->with($ok ? 'success' : 'warning', $ok ? 'Verified.' : 'Verification TXT not found.');
     }
 
+    /** "Test domain": live checks of the zone, nameservers, Domain service and mail path. */
+    public function test(Domain $domain, DomainHealthService $health): RedirectResponse
+    {
+        $result = $health->run($domain);
+        $msg = ['ok' => 'Test passed: everything works.', 'warn' => 'Test finished with warnings. See the results below.', 'fail' => 'Test found problems. See the results below.'][$result['summary']];
+
+        return back()->with($result['summary'] === 'ok' ? 'success' : 'warning', $msg);
+    }
+
+    /** Delete a domain directly after typing its name. Customers' services on it are suspended, not erased. */
+    public function destroy(Request $request, Domain $domain, CloudflareDomainManager $manager): RedirectResponse
+    {
+        CloudflareDomainManager::assertConfirmed($request->input('confirm'), $domain->name);
+        $impact = $manager->deleteDomain($domain, $request->boolean('delete_zone'), $request->user());
+
+        return redirect()->route('admin.domains')->with('success', "{$domain->name} deleted"
+            .($request->boolean('delete_zone') ? ' (and removed from Cloudflare)' : '')
+            .". {$impact['subdomains']} domain(s) and {$impact['mailboxes']} email account(s) of customers were suspended.");
+    }
+
     public function archive(Request $request, Domain $domain): RedirectResponse
     {
         $this->domains->updateSettings($domain, ['status' => 'archived'], $request->user());
@@ -211,6 +245,7 @@ class DomainController extends Controller
     {
         return [
             'zones' => CloudflareZone::with('connection')->orderBy('name')->get(),
+            'connections' => CloudflareConnection::where('status', 'active')->orderBy('name')->get(),
             'plans' => Plan::orderBy('sort_order')->get(),
             'tenants' => Tenant::orderBy('name')->get(),
         ];

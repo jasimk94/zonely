@@ -14,6 +14,7 @@ use App\Services\Dns\TargetValidator;
 use App\Services\Domains\DomainEligibilityService;
 use App\Services\Plans\EntitlementService;
 use App\Services\Wallet\WalletService;
+use App\Support\Background;
 use App\Support\Money;
 use Illuminate\Support\Facades\DB;
 
@@ -87,7 +88,7 @@ class SubdomainService
             return $subdomain;
         });
 
-        ProvisionSubdomainDns::dispatch($subdomain->id)->afterCommit();
+        Background::dispatch(new ProvisionSubdomainDns($subdomain->id), true);
 
         return $subdomain->refresh();
     }
@@ -106,7 +107,7 @@ class SubdomainService
         $before = $subdomain->only(['record_type', 'target']);
         $subdomain->update(['record_type' => $type, 'target' => $value, 'proxied' => $proxied, 'status' => 'pending', 'last_error' => null]);
         $this->audit->log('subdomain.target_updated', $subdomain, ['before' => $before, 'after' => compact('type', 'value')], $actor);
-        ProvisionSubdomainDns::dispatch($subdomain->id);
+        Background::dispatch(new ProvisionSubdomainDns($subdomain->id));
 
         return $subdomain;
     }
@@ -118,7 +119,7 @@ class SubdomainService
         }
         $subdomain->update(['status' => 'pending', 'last_error' => null, 'provision_attempts' => 0]);
         $this->audit->log('subdomain.retry', $subdomain, [], $actor);
-        ProvisionSubdomainDns::dispatch($subdomain->id);
+        Background::dispatch(new ProvisionSubdomainDns($subdomain->id));
     }
 
     public function delete(User $actor, Subdomain $subdomain): void
@@ -128,7 +129,7 @@ class SubdomainService
         }
         $subdomain->update(['status' => 'deleting']);
         $this->audit->log('subdomain.delete_requested', $subdomain, ['fqdn' => $subdomain->fqdn], $actor);
-        DeleteSubdomainDns::dispatch($subdomain->id);
+        Background::dispatch(new DeleteSubdomainDns($subdomain->id));
     }
 
     public function suspend(User $actor, Subdomain $subdomain, string $reason = ''): void
@@ -138,7 +139,7 @@ class SubdomainService
         }
         $subdomain->update(['status' => 'suspended', 'last_error' => $reason ?: null]);
         $this->audit->log('subdomain.suspended', $subdomain, ['reason' => $reason], $actor);
-        SuspendSubdomainDns::dispatch($subdomain->id);
+        Background::dispatch(new SuspendSubdomainDns($subdomain->id));
     }
 
     public function resume(User $actor, Subdomain $subdomain): void
@@ -151,7 +152,7 @@ class SubdomainService
         }
         $subdomain->update(['status' => 'pending', 'last_error' => null, 'provision_attempts' => 0]);
         $this->audit->log('subdomain.resumed', $subdomain, [], $actor);
-        ProvisionSubdomainDns::dispatch($subdomain->id);
+        Background::dispatch(new ProvisionSubdomainDns($subdomain->id));
     }
 
     /** Admin "migrate" policy: move a subdomain to another domain with the same label (if free). */
@@ -169,10 +170,10 @@ class SubdomainService
             'record_type' => $subdomain->record_type, 'proxied' => $target->subdomain_proxied,
         ]);
         if ($oldRecord && $oldZone) {
-            DeleteSubdomainDns::dispatch($subdomain->id, $oldZone->id, $oldRecord, false);
+            Background::dispatch(new DeleteSubdomainDns($subdomain->id, $oldZone->id, $oldRecord, false));
         }
         $this->audit->log('subdomain.migrated', $subdomain, ['from' => $oldFqdn, 'to' => $newFqdn], $actor);
-        ProvisionSubdomainDns::dispatch($subdomain->id);
+        Background::dispatch(new ProvisionSubdomainDns($subdomain->id));
 
         return true;
     }

@@ -232,6 +232,8 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/{domain}/mail/check', 'checkMailDns')->name('.mail.check');
         Route::post('/{domain}/verify', 'verify')->name('.verify');
         Route::post('/{domain}/archive', 'archive')->name('.archive');
+        Route::delete('/{domain}', 'destroy')->middleware('throttle:sensitive')->name('.destroy');
+        Route::post('/{domain}/test', 'test')->middleware('throttle:30,1')->name('.test');
     });
 
     Route::middleware('permission:cloudflare.manage')->controller(Admin\CloudflareController::class)->prefix('cloudflare')->name('.cloudflare')->group(function () {
@@ -240,6 +242,7 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/{connection}/verify', 'verify')->name('.verify');
         Route::post('/{connection}/sync', 'sync')->name('.sync');
         Route::post('/{connection}/zones', 'addZone')->name('.zones.store');
+        Route::post('/{connection}/domains', 'addDomain')->middleware('throttle:sensitive')->name('.domains.store');
         Route::delete('/{connection}', 'destroy')->name('.destroy');
     });
 

@@ -1,0 +1,117 @@
+<?php
+
+namespace App\Support;
+
+use App\Exceptions\ProviderException;
+use App\Models\CloudflareConnection;
+use App\Models\Domain;
+use App\Services\Cloudflare\CloudflareConnectionService;
+use App\Services\Mail\BuiltInMail;
+use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Log;
+
+/**
+ * Background work that must happen even on hosts without a running queue worker or cron job.
+ *
+ *  - dispatch(): queue the job when a worker is alive; otherwise run it right after the page is sent
+ *    ("direct mode"), so DNS records, mail setup and outgoing mail never wait for a missing worker.
+ *  - autoSync(): keep the domain list in step with Cloudflare when an admin opens the panel.
+ *  - heartbeats tell the admin panel whether cron and the queue worker are running.
+ */
+class Background
+{
+    public const QUEUE_HEARTBEAT = 'heartbeat:queue';
+
+    public const SCHEDULER_HEARTBEAT = 'heartbeat:scheduler';
+
+    public static function dispatch(object $job, bool $afterCommit = false): void
+    {
+        if (self::queueAlive()) {
+            $pending = dispatch($job);
+            if ($afterCommit) {
+                $pending->afterCommit();
+            }
+
+            return;
+        }
+        // No worker: run it ourselves once the response has been sent (and any transaction committed).
+        dispatch($job)->afterResponse();
+    }
+
+    /** A worker processed the queue in the last 3 minutes (or the queue runs inline anyway). */
+    public static function queueAlive(): bool
+    {
+        if (config('queue.default') === 'sync') {
+            return true;
+        }
+
+        return now()->timestamp - (int) Cache::get(self::QUEUE_HEARTBEAT, 0) < 180;
+    }
+
+    public static function schedulerAlive(): bool
+    {
+        return now()->timestamp - (int) Cache::get(self::SCHEDULER_HEARTBEAT, 0) < 180;
+    }
+
+    public static function queueBeat(): void
+    {
+        if (now()->timestamp - (int) Cache::get(self::QUEUE_HEARTBEAT, 0) > 30) {
+            Cache::put(self::QUEUE_HEARTBEAT, now()->timestamp, 86400);
+        }
+    }
+
+    /** At most every 5 minutes, after the response: sync Cloudflare and finish pending mail setup. */
+    public static function autoSync(): void
+    {
+        if (app()->runningUnitTests() || ! Cache::add('cloudflare:autosync', 1, 300)) {
+            return;
+        }
+        app()->terminating(fn () => rescue(fn () => self::syncCloudflare(), null, true));
+    }
+
+    /** Sync every connection and make sure every Mail-enabled domain has its mail set up. */
+    public static function syncCloudflare(): array
+    {
+        $out = [];
+        $service = app(CloudflareConnectionService::class);
+        foreach (CloudflareConnection::where('status', '!=', 'disabled')->get() as $connection) {
+            try {
+                [$zones, $imported] = $service->syncAndImport($connection);
+                $out[] = "{$connection->name}: {$zones} zone(s), {$imported} new domain(s)";
+            } catch (ProviderException $e) {
+                $connection->update(['last_error' => $e->safeMessage]);
+                $out[] = "{$connection->name}: {$e->safeMessage}";
+            }
+        }
+        $out[] = 'Mail setup started for '.self::ensureMail().' domain(s)';
+        Cache::put('cloudflare:last_sync', now()->timestamp, 86400 * 7);
+
+        return $out;
+    }
+
+    /**
+     * Domains with Mail ON whose built-in mail is missing, not finished, or (once an hour) failed:
+     * run the Cloudflare mail setup again. Returns how many were started.
+     */
+    public static function ensureMail(): int
+    {
+        $n = 0;
+        Domain::whereNotNull('cloudflare_zone_id')->whereHas('capabilities', fn ($q) => $q->where('mail_enabled', true))
+            ->with(['mailDomain.provider', 'zone'])->get()
+            ->each(function (Domain $d) use (&$n) {
+                $md = $d->mailDomain;
+                $retryFailed = $md && $md->routing_status === 'failed' && (! $md->routing_checked_at || $md->routing_checked_at->lt(now()->subHour()));
+                $needs = ! $md || $md->provider?->driver !== 'local_mail' || in_array($md->routing_status, ['none', 'pending'], true) || $retryFailed;
+                if ($needs && $d->zone?->isActive()) {
+                    try {
+                        BuiltInMail::enableForDomain($d);
+                        $n++;
+                    } catch (\Throwable $e) {
+                        Log::warning('Mail setup could not start', ['domain' => $d->name, 'error' => $e->getMessage()]);
+                    }
+                }
+            });
+
+        return $n;
+    }
+}

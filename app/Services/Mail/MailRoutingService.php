@@ -8,6 +8,7 @@ use App\Models\CloudflareConnection;
 use App\Models\MailDomain;
 use App\Services\Audit\AuditLogger;
 use App\Services\Dns\DnsProviderFactory;
+use App\Support\Background;
 
 /**
  * Makes a domain receive mail into the built-in mail server, through the Cloudflare API:
@@ -87,7 +88,7 @@ class MailRoutingService
         $mailDomain->update(['routing_status' => 'active', 'routing_error' => null, 'routing_checked_at' => now()]);
         $this->audit->log('mail_domain.routing_ready', $mailDomain, ['domain' => $mailDomain->domain?->name]);
         if (! empty($mailDomain->provider?->dns_records)) {
-            PublishMailDnsRecords::dispatch($mailDomain->id);
+            Background::dispatch(new PublishMailDnsRecords($mailDomain->id));
         }
 
         return $mailDomain;

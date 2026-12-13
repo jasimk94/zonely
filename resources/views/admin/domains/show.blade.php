@@ -18,6 +18,46 @@
     <x-stat label="Ownership" :value="ucfirst($domain->verification_status)" />
 </div>
 
+@php $health = \App\Services\Domains\DomainHealthService::cached($domain); $ns = $domain->zone?->name_servers ?? []; @endphp
+<div class="card mb-6">
+    <div class="card-header">
+        <div>
+            <h2 class="card-title">Cloudflare &amp; nameservers</h2>
+            <p class="text-xs text-slate-500">
+                @if ($domain->zone) Zone {{ $domain->zone->name }} · <x-badge :status="$domain->zone->status" /> · synced {{ $domain->zone->last_synced_at?->diffForHumans() ?? 'never' }}
+                @else Not linked to Cloudflare. @endif
+            </p>
+        </div>
+        <form method="POST" action="{{ route('admin.domains.test', $domain) }}">@csrf<button class="btn-primary btn-sm">Test domain</button></form>
+    </div>
+    <div class="grid gap-6 p-6 lg:grid-cols-2">
+        <div>
+            <h3 class="mb-2 text-sm font-semibold">Nameservers to set at the registrar</h3>
+            @if ($ns)
+                <ul class="space-y-1.5">@foreach ($ns as $n)<li class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm" x-data="{ c: false }"><span>{{ $n }}</span><button type="button" class="text-xs text-brand" @click="navigator.clipboard.writeText('{{ $n }}'); c = true; setTimeout(() => c = false, 1500)" x-text="c ? 'Copied' : 'Copy'">Copy</button></li>@endforeach</ul>
+                <p class="mt-2 text-xs text-slate-500">{{ $domain->zone?->isActive() ? 'The zone is active: these nameservers are in use.' : 'Cloudflare activates the zone once these are set at the registrar (can take up to 24 hours). Click “Test domain” to check.' }} Editing DNS records here never changes the registrar's nameservers.</p>
+            @else
+                <p class="text-sm text-slate-500">No Cloudflare nameservers yet.</p>
+            @endif
+        </div>
+        <div>
+            <h3 class="mb-2 text-sm font-semibold">Last test @if ($health)<span class="font-normal text-slate-500">· {{ \Illuminate\Support\Carbon::parse($health['at'])->diffForHumans() }}</span>@endif</h3>
+            @if ($health)
+                <ul class="space-y-2 text-sm">
+                    @foreach ($health['checks'] as $chk)
+                        <li class="flex gap-2">
+                            <span class="mt-0.5 inline-flex size-5 shrink-0 items-center justify-center rounded-full text-xs font-bold text-white {{ ['ok' => 'bg-emerald-500', 'warn' => 'bg-amber-500', 'fail' => 'bg-rose-500', 'info' => 'bg-slate-400'][$chk['status']] }}">{{ ['ok' => '✓', 'warn' => '!', 'fail' => '✕', 'info' => 'i'][$chk['status']] }}</span>
+                            <span><strong>{{ $chk['label'] }}:</strong> <span class="text-slate-600">{{ $chk['detail'] }}</span></span>
+                        </li>
+                    @endforeach
+                </ul>
+            @else
+                <p class="text-sm text-slate-500">Not tested yet. “Test domain” checks the Cloudflare zone, the nameservers, the Domain service and the mail path.</p>
+            @endif
+        </div>
+    </div>
+</div>
+
 {{-- Independent service switches (spec §5) --}}
 <div class="mb-6 grid gap-6 lg:grid-cols-2">
     <form method="POST" action="{{ route('admin.domains.capabilities', $domain) }}" class="card" x-data="{ on: {{ $c->subdomain_enabled ? 'true' : 'false' }}, was: {{ $c->subdomain_enabled ? 'true' : 'false' }}, policy: '{{ $c->subdomain_off_policy }}' }">
@@ -131,8 +171,16 @@
                 <form method="POST" action="{{ route('admin.domains.verify', $domain) }}">@csrf<button class="btn-secondary btn-sm w-full">Check TXT record</button></form>
                 <form method="POST" action="{{ route('admin.domains.verify', $domain) }}" class="space-y-2">@csrf<input type="hidden" name="manual" value="1"><input name="reason" class="input" placeholder="Reason for manual verification" required><button class="btn-ghost btn-sm w-full">Mark verified manually</button></form>
             @endunless
-            @if ($domain->zone)<p class="text-xs text-slate-500">Zone nameservers: <span class="font-mono">{{ implode(', ', $domain->zone->name_servers ?? []) }}</span>. These must be set at the registrar; editing DNS records does not change them.</p>@endif
         </div>
+        <form method="POST" action="{{ route('admin.domains.destroy', $domain) }}" class="card card-body space-y-3 border-rose-200 text-sm" x-data="{ typed: '' }">
+            @csrf @method('DELETE')
+            <h2 class="card-title text-rose-700">Delete domain</h2>
+            <p class="text-slate-600">Removes {{ $domain->name }} from the platform. {{ $stats['subdomains'] }} customer domain(s) and {{ $stats['mailboxes'] }} email account(s) on it will be <strong>suspended</strong> (kept, not erased).</p>
+            @if ($domain->zone)<label class="flex items-start gap-2"><input type="checkbox" name="delete_zone" value="1" class="checkbox mt-0.5"> <span>Also delete the zone from Cloudflare (removes all its DNS records there)</span></label>@endif
+            <label class="label" for="confirm-delete">Type <span class="font-mono">{{ $domain->name }}</span> to confirm</label>
+            <input id="confirm-delete" name="confirm" x-model="typed" class="input font-mono" autocomplete="off" required>
+            <button class="btn-danger w-full" :disabled="typed !== @js($domain->name)">Delete domain</button>
+        </form>
         <div class="card">
             <div class="card-header"><h2 class="card-title">Change history</h2></div>
             <ul class="max-h-[32rem] divide-y divide-slate-100 overflow-y-auto">

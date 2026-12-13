@@ -10,17 +10,26 @@
                 <div class="card-header">
                     <div>
                         <h2 class="card-title">{{ $c->name }}</h2>
-                        <p class="text-xs text-slate-500">Token •••• · {{ $c->account_id ? 'Account '.$c->account_id : 'Account not detected yet' }} · verified {{ $c->last_verified_at?->diffForHumans() ?? 'never' }} · auto-sync every hour</p>
+                        <p class="text-xs text-slate-500">Token •••• · {{ $c->account_id ? 'Account '.$c->account_id : 'Account not detected yet' }} · verified {{ $c->last_verified_at?->diffForHumans() ?? 'never' }} · auto-sync</p>
                         @if ($c->last_error)<p class="text-xs text-rose-600">{{ $c->last_error }}</p>@endif
                     </div>
                     <div class="flex flex-wrap items-center gap-2"><x-badge :status="$c->status" />
                         <form method="POST" action="{{ route('admin.cloudflare.sync', $c) }}">@csrf<button class="btn-primary btn-sm">Sync domains now</button></form>
                         <form method="POST" action="{{ route('admin.cloudflare.verify', $c) }}">@csrf<button class="btn-secondary btn-sm">Verify token</button></form>
-                        <form method="POST" action="{{ route('admin.cloudflare.destroy', $c) }}" data-confirm="Disconnect this Cloudflare account? It is blocked while domains still use its zones.">@csrf @method('DELETE')<button class="btn-ghost btn-sm text-rose-600">Disconnect</button></form>
+                        <div x-data="{ open: false, typed: '' }" class="relative">
+                            <button type="button" class="btn-ghost btn-sm text-rose-600" @click="open = !open">Delete</button>
+                            <form x-show="open" x-cloak @click.outside="open = false" method="POST" action="{{ route('admin.cloudflare.destroy', $c) }}" class="absolute right-0 z-20 mt-2 w-72 space-y-2 rounded-lg border border-rose-200 bg-white p-4 text-sm shadow-lg">
+                                @csrf @method('DELETE')
+                                <p class="text-slate-600">Removes this connection. Its {{ $c->zones->sum(fn ($z) => $z->domains->count()) }} domain(s) stay on the platform, unlinked from Cloudflare. Nothing is deleted at Cloudflare.</p>
+                                <label class="label" for="confirm-{{ $c->id }}">Type <span class="font-mono">DELETE</span></label>
+                                <input id="confirm-{{ $c->id }}" name="confirm" x-model="typed" class="input font-mono" autocomplete="off" required>
+                                <button class="btn-danger btn-sm w-full" :disabled="typed !== 'DELETE'">Delete connection</button>
+                            </form>
+                        </div>
                     </div>
                 </div>
                 <div class="table-wrap"><table class="table" data-stack>
-                    <thead><tr><th>Domain (zone)</th><th>Cloudflare status</th><th>Nameservers</th><th>In inventory</th></tr></thead>
+                    <thead><tr><th>Domain (zone)</th><th>Cloudflare status</th><th>Nameservers</th><th>Domain</th></tr></thead>
                     <tbody class="divide-y divide-slate-100">
                     @forelse ($c->zones as $z)
                         <tr>
@@ -29,7 +38,7 @@
                             <td data-label="Nameservers" class="font-mono text-xs">{{ implode(', ', $z->name_servers ?? []) }}</td>
                             <td data-label="In inventory">
                                 @forelse ($z->domains as $d)
-                                    <a class="font-medium text-brand hover:underline" href="{{ route('admin.domains.show', $d) }}">Manage</a>
+                                    <a class="font-medium text-brand hover:underline" href="{{ route('admin.domains.show', $d) }}">Manage &amp; test</a>
                                 @empty
                                     <span class="text-xs text-slate-500">—</span>
                                 @endforelse
@@ -40,9 +49,18 @@
                     @endforelse
                     </tbody>
                 </table></div>
-                @if ($fake)
-                    <form method="POST" action="{{ route('admin.cloudflare.zones.store', $c) }}" class="flex gap-2 border-t border-slate-100 p-4">@csrf<input name="name" class="input" placeholder="example.test" required aria-label="Zone name"><button class="btn-secondary">Add test zone</button></form>
-                @endif
+                <form method="POST" action="{{ route('admin.cloudflare.domains.store', $c) }}" class="space-y-3 border-t border-slate-100 p-4">
+                    @csrf
+                    <div class="flex flex-col gap-2 sm:flex-row">
+                        <input name="name" class="input font-mono" placeholder="newdomain.com" required aria-label="Domain to add">
+                        <button class="btn-primary whitespace-nowrap">Add domain to Cloudflare</button>
+                    </div>
+                    <div class="flex flex-wrap gap-5 text-sm">
+                        <label class="flex items-center gap-2"><input type="checkbox" name="subdomain_enabled" value="1" class="checkbox" checked> Turn on Domain service</label>
+                        <label class="flex items-center gap-2"><input type="checkbox" name="mail_enabled" value="1" class="checkbox" checked> Turn on Mail (sets up Email Routing)</label>
+                    </div>
+                    <p class="text-xs text-slate-500">Creates the zone in this Cloudflare account{{ $fake ? ' (test mode: simulated)' : '' }} and shows the two nameservers to set at your registrar. Needs the token permission Zone → Zone → Edit.</p>
+                </form>
             </div>
         @empty
             <div class="card"><x-empty title="Cloudflare is not connected" text="Paste an API token on the right. All your Cloudflare domains will appear in Domain inventory automatically." /></div>
@@ -62,7 +80,7 @@
                 <li>Cloudflare → My Profile → <strong>API Tokens</strong> → Create Token → <strong>Create Custom Token</strong>.</li>
                 <li>Add these permissions:
                     <ul class="mt-1 list-disc pl-5 text-xs">
-                        <li>Zone → Zone → Read</li>
+                        <li>Zone → Zone → Edit (to add or delete domains; Read is enough otherwise)</li>
                         <li>Zone → DNS → Edit</li>
                         <li>Zone → Email Routing Rules → Edit</li>
                         <li>Zone → Zone Settings → Edit</li>

@@ -2,9 +2,13 @@
 
 namespace App\Services\TemporaryMail;
 
+use App\Jobs\ForwardInboundMail;
 use App\Models\EmailMessage;
+use App\Models\Mailbox;
 use App\Models\MailProviderProfile;
 use App\Models\TempInbox;
+use App\Services\Webmail\MailStoreService;
+use App\Support\Background;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Str;
 
@@ -35,7 +39,7 @@ class InboundMailService
         $recipient = strtolower(trim((string) ($payload['recipient'] ?? '')));
 
         // Built-in mailboxes / forwarding addresses take precedence over temporary inboxes.
-        $mailbox = \App\Models\Mailbox::with('mailDomain.domain.capabilities')->where('address', $recipient)->whereNull('deleted_at')->first();
+        $mailbox = Mailbox::with('mailDomain.domain.capabilities')->where('address', $recipient)->whereNull('deleted_at')->first();
         if ($mailbox) {
             return $this->acceptForMailbox($profile, $mailbox, $payload);
         }
@@ -89,7 +93,7 @@ class InboundMailService
         return 'accepted';
     }
 
-    private function acceptForMailbox(MailProviderProfile $profile, \App\Models\Mailbox $mailbox, array $payload): string
+    private function acceptForMailbox(MailProviderProfile $profile, Mailbox $mailbox, array $payload): string
     {
         if ($mailbox->mailDomain?->mail_provider_profile_id !== $profile->id || $mailbox->status !== 'active') {
             return 'dropped';
@@ -112,7 +116,7 @@ class InboundMailService
                 continue;
             }
             $total += strlen($content);
-            if ($total > \App\Services\Webmail\MailStoreService::MAX_ATTACHMENT_BYTES) {
+            if ($total > MailStoreService::MAX_ATTACHMENT_BYTES) {
                 return 'too_large';
             }
             $attachments[] = ['filename' => (string) ($a['filename'] ?? 'attachment'), 'mime' => (string) ($a['content_type'] ?? 'application/octet-stream'), 'content' => $content];
@@ -129,15 +133,15 @@ class InboundMailService
 
         if ($mailbox->type === 'forwarding') {
             $dest = strtolower((string) $mailbox->forward_to);
-            $local = \App\Models\Mailbox::where('address', $dest)->where('type', 'mailbox')->where('status', 'active')->first();
+            $local = Mailbox::where('address', $dest)->where('type', 'mailbox')->where('status', 'active')->first();
             if ($local) {
-                return app(\App\Services\Webmail\MailStoreService::class)->deliver($local, $message) ? 'accepted' : 'mailbox_full';
+                return app(MailStoreService::class)->deliver($local, $message) ? 'accepted' : 'mailbox_full';
             }
-            \App\Jobs\ForwardInboundMail::dispatch($mailbox->address, $dest, $message);
+            Background::dispatch(new ForwardInboundMail($mailbox->address, $dest, $message));
 
             return 'accepted';
         }
 
-        return app(\App\Services\Webmail\MailStoreService::class)->deliver($mailbox, $message) ? 'accepted' : 'mailbox_full';
+        return app(MailStoreService::class)->deliver($mailbox, $message) ? 'accepted' : 'mailbox_full';
     }
 }

@@ -3,13 +3,14 @@
 namespace App\Services\Cloudflare;
 
 use App\Exceptions\ProviderException;
+use App\Exceptions\ServiceException;
 use App\Models\CloudflareConnection;
 use App\Models\CloudflareZone;
 use App\Models\Domain;
 use App\Models\User;
-use App\Services\Domains\DomainService;
 use App\Services\Audit\AuditLogger;
 use App\Services\Dns\DnsProviderFactory;
+use App\Services\Domains\DomainService;
 use Illuminate\Support\Str;
 
 class CloudflareConnectionService
@@ -46,11 +47,16 @@ class CloudflareConnectionService
         if (config('services.cloudflare.driver') === 'fake') {
             // In fake mode zones are created manually by the admin; mark them active.
             $connection->zones()->update(['status' => 'active', 'last_synced_at' => now()]);
+            $connection->update(['status' => 'active', 'last_error' => null]);
 
             return $connection->zones()->count();
         }
 
-        $zones = $this->factory->client($connection)->listZones();
+        $zones = $this->factory->client($connection)->forAllAccounts()->listZones();
+        // Listing worked, so the token is good: (re)activate the connection.
+        if ($connection->status !== 'active' || $connection->last_error) {
+            $connection->update(['status' => 'active', 'last_error' => null, 'last_verified_at' => now()]);
+        }
         // Remember the account id (needed for the mail Worker) the first time we see it.
         $accountId = collect($zones)->pluck('account.id')->filter()->first();
         if ($accountId && ! $connection->account_id) {
@@ -138,7 +144,7 @@ class CloudflareConnectionService
                     'status' => $zone->isActive() ? 'active' : 'pending',
                 ], $actor);
                 $imported++;
-            } catch (\App\Exceptions\ServiceException) {
+            } catch (ServiceException) {
                 // e.g. a sub-zone of a domain that is already listed: skip it.
             }
         }
