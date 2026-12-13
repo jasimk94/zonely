@@ -17,7 +17,6 @@ return [
         'mail.forwarding' => ['label' => 'Aliases / forwarding', 'type' => 'bool', 'default' => false],
         'mail_domain.custom_max' => ['label' => 'Custom mail / customer domains', 'type' => 'limit', 'default' => 0],
         'api.access' => ['label' => 'API access', 'type' => 'bool', 'default' => false],
-        'whitelabel' => ['label' => 'White-label access', 'type' => 'bool', 'default' => false],
         'support.level' => ['label' => 'Support level', 'type' => 'string', 'default' => 'community'],
     ],
 ];

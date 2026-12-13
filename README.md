@@ -1,13 +1,13 @@
 # Zonely: Subdomain & Mail Management Platform
 
-A multi-tenant Laravel + PostgreSQL SaaS that sells two **separate products** on domains the platform controls:
+A Laravel + PostgreSQL SaaS that sells two **separate products** on domains the platform controls:
 
 - **Subdomain management**: customers claim `label.parent-domain` and point it at a target (A / AAAA / CNAME), with DNS automated through Cloudflare.
 - **Mail management**: temporary receive-only inboxes and (through a pluggable provider) custom mailboxes on mail-enabled domains.
 
 Each domain has **two independent admin switches**: Subdomain ON/OFF and Mail ON/OFF. They are enforced in the service layer, web controllers and API, not just hidden in the UI.
 
-> "Zonely" is a placeholder product name. Branding (name, logo, colours, support email) is configurable per reseller/tenant.
+> "Zonely" is a placeholder product name. Branding (name, logo, colours, support email) is set in Admin → Branding.
 
 ---
 
@@ -29,7 +29,7 @@ Each domain has **two independent admin switches**: Subdomain ON/OFF and Mail ON
 | Jobs | `app/Jobs` | DNS provisioning/removal, mail DNS checks. Retryable failures back off and retry. |
 | Scheduler | `routes/console.php` | Lifecycle, payment sweep, temp-mail cleanup, verification checks. |
 | Policies | `app/Policies` | `OwnedResourcePolicy` plus `visibleTo` scopes; resources use ULID `public_id` route keys, never internal IDs. |
-| RBAC | `RolesAndPermissionsSeeder`, `permission:` middleware | Roles: super_admin, admin, staff (support), reseller, customer. Admin routes are gated per permission. |
+| RBAC | `RolesAndPermissionsSeeder`, `permission:` middleware | Roles: super_admin, admin, staff (support), customer. Admin routes are gated per permission. |
 | Audit | `App\Services\Audit\AuditLogger` | Every admin/customer state change. Secrets are redacted recursively. |
 
 ### Key modules
@@ -39,7 +39,7 @@ Each domain has **two independent admin switches**: Subdomain ON/OFF and Mail ON
 - **Cloudflare / DNS** (`Services/Cloudflare`, `Services/Dns`): scoped **API tokens only** (never the global key), stored with Laravel's `encrypted` cast and never serialised. Changing DNS records does **not** change registrar-level nameservers; the nameserver screen only shows the expected values and a status. A registrar integration is behind `RegistrarInterface` (`NullRegistrar` by default).
 - **Mail** (`Services/MailProviders`, `Services/Mail`, `Services/TemporaryMail`): `MailProviderInterface` with `LocalInboundProvider` (temp mail via signed webhook) and `HttpApiMailProvider` (generic REST mail backend). MX/SPF/DKIM/DMARC values come **only** from the configured provider profile; none are invented.
 - **Billing** (`Services/Plans`, `Subscriptions`, `Payments`, `Invoices`): server-side entitlements, Free / Monthly / Yearly plans, coupons, tax, bKash tokenized checkout with server-to-server verification, idempotent callbacks, sequential immutable invoices + credit notes, PDF via dompdf. Money uses integer cents (`App\Support\Money`), so `bcmath` is not required.
-- **White-label** (`Tenant`, `ResellerBranding`, `ResolveBranding` middleware): per-host branding, reseller customers scoped to their tenant.
+- **Branding** (`Services/Branding`, `ResolveBranding` middleware): one site-wide brand from Admin → Branding. There are no reseller accounts.
 - **Support, abuse, notifications**: tickets, abuse reports, templated mail + in-app notifications.
 
 ---
@@ -153,7 +153,7 @@ These are the defaults this build assumes. Each can be changed without code chan
 2. **Launch switches**: every domain starts with **both services OFF**. Admins turn on what each domain should sell. The demo seed shows all four combinations.
 3. **Mail scope**: **both**. Temporary receive-only inboxes work out of the box with `LocalInboundProvider`. Full mailboxes need a provider profile (`HttpApiMailProvider`) pointing at a real backend.
 4. **Mail backend**: **not chosen yet**. The REST provider is generic. Pick a hosted provider or a self-hosted stack (e.g. Postfix/Dovecot with an admin API), then enter its MX/SPF/DKIM/DMARC values in the provider profile. No defaults are invented.
-5. **Cloudflare ownership**: **one platform account** (or several platform connections) using scoped API tokens with `Zone:DNS:Edit` and `Zone:Read` on the selected zones. The data model has `tenant_id`/`user_id` on connections, ready for per-reseller accounts later.
+5. **Cloudflare ownership**: **one platform account** (or several platform connections) using scoped API tokens with `Zone:DNS:Edit` and `Zone:Read` on the selected zones. Connecting a token lists every zone as a domain automatically (Admin → Cloudflare), and an hourly sync picks up new zones.
 6. **Registrar API**: **not required** for v1. Nameserver delegation is manual and the UI only shows the expected nameservers and a status. `RegistrarInterface` is the extension point.
 7. **Plans** (seeded, editable in Admin → Plans):
 
@@ -168,7 +168,7 @@ These are the defaults this build assumes. Each can be changed without code chan
 
 8. **Scale assumptions**: up to roughly 10k customers, 100k subdomains, a few thousand mailboxes and about 100k inbound temp messages a day on one app server, one Postgres and one Redis. Heavy paths are queued and indexed. Temp messages have a hard 24 h retention cap.
 9. **bKash**: integrated against the **tokenized checkout** API (create → execute → query) and tested with the fake gateway. Switch `BKASH_DRIVER=bkash` once merchant credentials are issued, and test in sandbox before going live.
-10. **White-label**: resellers get their own host, branding (name, logo, colours, support email, footer) and customer scoping. Plan pricing stays platform-controlled in v1. Reseller pricing and payouts are not implemented.
+10. **No resellers**: there is a single platform brand and no reseller or white-label accounts.
 
 ---
 

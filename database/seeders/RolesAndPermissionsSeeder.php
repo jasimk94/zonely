@@ -13,7 +13,6 @@ class RolesAndPermissionsSeeder extends Seeder
         'admin.access' => 'Access the admin panel',
         'customers.view' => 'View customers and their resources',
         'customers.manage' => 'Manage customers, suspend accounts and resources',
-        'tenants.manage' => 'Manage resellers and white-label branding',
         'domains.manage' => 'Manage domain inventory and service switches',
         'cloudflare.manage' => 'Manage Cloudflare connections and zones',
         'mail.manage' => 'Manage mail providers and temporary mail policy',
@@ -37,7 +36,6 @@ class RolesAndPermissionsSeeder extends Seeder
             'super_admin' => ['Super administrator', true, array_keys(self::PERMISSIONS)],
             'admin' => ['Administrator', true, array_keys(self::PERMISSIONS)],
             'staff' => ['Support staff', true, ['admin.access', 'customers.view', 'abuse.manage', 'support.manage', 'audit.view']],
-            'reseller' => ['Reseller', false, []],
             'customer' => ['Customer', false, []],
         ];
         foreach ($roles as $name => [$label, $staff, $perms]) {

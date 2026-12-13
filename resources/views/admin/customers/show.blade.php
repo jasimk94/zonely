@@ -53,7 +53,6 @@
             <h2 class="card-title">Account</h2>
             <x-field name="name" label="Name" :value="$user->name" required />
             <div><label class="label" for="role">Role</label><select id="role" name="role" class="input">@foreach ($roles as $r)<option @selected($user->role === $r)>{{ $r }}</option>@endforeach</select></div>
-            <div><label class="label" for="tenant_id">Tenant</label><select id="tenant_id" name="tenant_id" class="input"><option value="">—</option>@foreach ($tenants as $t)<option value="{{ $t->id }}" @selected($user->tenant_id === $t->id)>{{ $t->name }}</option>@endforeach</select></div>
             <button class="btn-primary w-full">Save</button>
         </form>
         <div class="card card-body space-y-3">

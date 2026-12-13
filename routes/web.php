@@ -205,11 +205,6 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/mailboxes/{mailbox}/{action}', [Admin\CustomerController::class, 'mailboxAction'])->whereIn('action', ['suspend', 'resume', 'delete'])->name('.mailboxes.action');
     });
 
-    Route::middleware('permission:tenants.manage')->resource('tenants', Admin\TenantController::class)->except(['create', 'edit', 'destroy'])->names(['index' => '.tenants', 'store' => '.tenants.store', 'show' => '.tenants.show', 'update' => '.tenants.update']);
-    Route::middleware('permission:tenants.manage')->group(function () {
-        Route::put('/tenants/{tenant}/branding', [Admin\TenantController::class, 'branding'])->name('.tenants.branding');
-        Route::post('/tenants/{tenant}/portal/verify', [Admin\TenantController::class, 'verifyPortal'])->name('.tenants.portal.verify');
-    });
 
     Route::middleware('permission:domains.manage')->controller(Admin\DomainController::class)->prefix('domains')->name('.domains')->group(function () {
         Route::get('/', 'index');
@@ -304,6 +299,8 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::get('/smtp', [Admin\SmtpController::class, 'index'])->name('.smtp');
         Route::put('/smtp', [Admin\SmtpController::class, 'update'])->name('.smtp.update');
         Route::post('/smtp/test', [Admin\SmtpController::class, 'test'])->middleware('throttle:6,1')->name('.smtp.test');
+        Route::get('/branding', [Admin\BrandingController::class, 'index'])->name('.branding');
+        Route::post('/branding', [Admin\BrandingController::class, 'update'])->name('.branding.update');
         Route::get('/bkash', [Admin\BkashController::class, 'index'])->name('.bkash');
         Route::put('/bkash', [Admin\BkashController::class, 'update'])->middleware('throttle:sensitive')->name('.bkash.update');
         Route::post('/bkash/test', [Admin\BkashController::class, 'test'])->middleware('throttle:6,1')->name('.bkash.test');

@@ -355,7 +355,7 @@ Log in at `https://example.com/login`, then:
    - attach it to the domains that offer mail.
 6. **Admin → Plans & limits**: review the plans.
 7. **Admin → WhatsApp & Live Chat**: turn the widgets ON and enter your WhatsApp number (for example `8801XXXXXXXXX`).
-8. **Branding** (optional): **Admin → Tenants / resellers** → your tenant.
+8. **Branding** (optional): **Admin → Branding** (name, logo, favicon, colours).
 9. Register a test customer and try the full flow:
    - verification email;
    - wallet top-up;

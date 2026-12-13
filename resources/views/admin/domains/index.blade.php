@@ -34,7 +34,7 @@
                 <td data-label="Domain service"><x-badge :status="$d->capabilities?->subdomain_enabled ? 'on' : 'off'">{{ $d->capabilities?->subdomain_enabled ? 'ON' : 'OFF' }}</x-badge></td>
                 <td data-label="Mail"><x-badge :status="$d->capabilities?->mail_enabled ? 'on' : 'off'">{{ $d->capabilities?->mail_enabled ? 'ON' : 'OFF' }}</x-badge></td>
                 <td data-label="Status"><x-badge :status="$d->status" /></td>
-                <td data-label="Owner" class="text-xs">{{ $d->ownership === 'customer' ? ($d->owner?->email ?? 'customer') : ($d->tenant?->name ?? 'Platform') }}</td>
+                <td data-label="Owner" class="text-xs">{{ $d->ownership === 'customer' ? ($d->owner?->email ?? 'customer') : 'Platform' }}</td>
                 <td data-label="Usage" class="text-xs">{{ $d->subdomains_count }} sub{{ $d->max_subdomains ? ' / '.$d->max_subdomains : '' }}</td>
                 <td data-label="DNS" class="text-xs">{{ $d->dns_mode === 'cloudflare' ? ($d->zone ? 'CF · '.$d->zone->status : 'CF · no zone') : 'Manual' }}</td>
             </tr>

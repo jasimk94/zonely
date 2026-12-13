@@ -329,7 +329,7 @@ Log in at `/login` with the admin account, then go to the **Admin** area:
 1. **Account → Security** (`/dashboard/account/security`):
    - Turn on **two-factor authentication** for the admin.
    - If you created the admin with a temporary password, change it now.
-2. **Branding** (optional): Admin → **Tenants / resellers** → your tenant → branding (name, logo, favicon, colours).
+2. **Branding** (optional): Admin → **Branding** (name, logo, favicon, colours).
 3. **SMTP server** (Admin → SMTP server):
    - Enter the SMTP host, port, encryption, username, password and from address.
    - Click **Send test email**.

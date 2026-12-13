@@ -157,7 +157,7 @@ class CustomerController extends Controller
     private function assignableRoles(?User $target = null): array
     {
         $actor = auth()->user();
-        $roles = [User::ROLE_CUSTOMER, User::ROLE_RESELLER, User::ROLE_STAFF];
+        $roles = [User::ROLE_CUSTOMER, User::ROLE_STAFF];
         if ($actor->isSuperAdmin()) {
             $roles[] = User::ROLE_ADMIN;
             $roles[] = User::ROLE_SUPER_ADMIN;

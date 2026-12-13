@@ -119,14 +119,13 @@ class InvoiceService
 
     private function seller(Order $order): array
     {
-        $branding = $order->user->tenant?->white_label_enabled ? $order->user->tenant->branding : null;
 
         return [
             'name' => Setting::get('seller_name', config('platform.seller.name')),
             'address' => Setting::get('seller_address', config('platform.seller.address')),
             'email' => Setting::get('seller_email', config('platform.seller.email')),
             'tax_id' => Setting::get('seller_tax_id', config('platform.seller.tax_id')),
-            'brand' => $branding?->brand_name,
+            'brand' => \App\Services\Branding\Branding::get()['name'],
         ];
     }
 
