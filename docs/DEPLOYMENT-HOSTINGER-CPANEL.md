@@ -526,6 +526,7 @@ Store a copy of `.env` somewhere private, such as a password manager, and **neve
 | **Inbound mail bounces (cPanel pipe)** | Run `chmod 755 artisan`, and check the PHP path in the pipe. Test with `php artisan mail:pipe < some-message.eml`; it must print nothing. |
 | **Cloudflare verify fails** | Check the token permissions (Zone DNS Edit + Zone Read) and the zone resources. If you set an IP filter, the server's outgoing IP must be on it. |
 | **`symlink()` disabled** | Use the manual `ln -s` from B7. If that is blocked too, use layout 2. |
+| **Moved or renamed the app folder → 500 error mentioning the old path** | The cached config stores absolute paths. Run `php artisan optimize:clear && php artisan optimize` from the new folder, and update the cron path. |
 | **Changed `.env` but nothing changed** | The config is cached. Run `php artisan optimize:clear && php artisan optimize`. |
 
 To see the latest errors over SSH:
