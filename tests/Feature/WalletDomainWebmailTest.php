@@ -277,4 +277,21 @@ class WalletDomainWebmailTest extends TestCase
         ])->assertRedirect()->assertSessionHasNoErrors();
         $this->assertSame('5.00', (string) $user->refresh()->balance);
     }
+
+    public function test_admin_sets_prices_and_adjusts_balance(): void
+    {
+        $admin = $this->admin();
+        $d = $this->domain('alpha.example.com');
+        $this->actingAs($admin)->put('/admin/domains/'.$d->public_id.'/pricing', ['domain_price_yearly' => '120', 'mailbox_price_yearly' => ''])->assertRedirect()->assertSessionHasNoErrors();
+        $this->assertSame('120.00', (string) $d->capabilities->refresh()->domain_price_yearly);
+        $this->assertSame('0.00', (string) $d->capabilities->mailbox_price_yearly);
+
+        $user = $this->customer('starter');
+        $this->actingAs($admin)->get('/admin/customers/'.$user->public_id)->assertOk()->assertSee('Apply adjustment');
+        $this->actingAs($admin)->post('/admin/customers/'.$user->public_id.'/wallet', ['direction' => 'credit', 'amount' => '300', 'reason' => 'Goodwill'])->assertRedirect()->assertSessionHasNoErrors();
+        $this->actingAs($admin)->post('/admin/customers/'.$user->public_id.'/wallet', ['direction' => 'debit', 'amount' => '500', 'reason' => 'Too much'])->assertSessionHasErrors();
+        $this->assertSame('300.00', (string) $user->refresh()->balance);
+        $this->assertDatabaseHas('audit_logs', ['action' => 'wallet.adjusted']);
+        $this->actingAs($this->customer('starter'))->post('/admin/customers/'.$user->public_id.'/wallet', ['direction' => 'credit', 'amount' => '1', 'reason' => 'self'])->assertForbidden();
+    }
 }

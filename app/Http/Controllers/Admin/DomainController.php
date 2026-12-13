@@ -112,6 +112,23 @@ class DomainController extends Controller
         return back()->with('success', 'Service switches saved.'.($affected ? ' '.$affected.'.' : ''));
     }
 
+    public function pricing(Request $request, Domain $domain): RedirectResponse
+    {
+        $data = $request->validate([
+            'domain_price_yearly' => 'nullable|numeric|min:0|max:1000000',
+            'mailbox_price_yearly' => 'nullable|numeric|min:0|max:1000000',
+        ]);
+        $caps = $domain->capabilities;
+        $before = $caps->only(['domain_price_yearly', 'mailbox_price_yearly']);
+        $caps->update([
+            'domain_price_yearly' => ($data['domain_price_yearly'] ?? null) !== null && (float) $data['domain_price_yearly'] > 0 ? number_format((float) $data['domain_price_yearly'], 2, '.', '') : '0.00',
+            'mailbox_price_yearly' => ($data['mailbox_price_yearly'] ?? null) !== null && (float) $data['mailbox_price_yearly'] > 0 ? number_format((float) $data['mailbox_price_yearly'], 2, '.', '') : '0.00',
+        ]);
+        app(\App\Services\Audit\AuditLogger::class)->log('domain.pricing_updated', $domain, ['before' => $before, 'after' => $caps->only(['domain_price_yearly', 'mailbox_price_yearly'])]);
+
+        return back()->with('success', 'Pricing saved. New registrations and renewals use these prices.');
+    }
+
     public function bulkPreview(Request $request): View
     {
         $data = $this->validatedBulk($request);

@@ -199,6 +199,7 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::post('/customers/{user}/suspend', [Admin\CustomerController::class, 'suspend'])->name('.customers.suspend');
         Route::post('/customers/{user}/reactivate', [Admin\CustomerController::class, 'reactivate'])->name('.customers.reactivate');
         Route::post('/customers/{user}/plan', [Admin\CustomerController::class, 'assignPlan'])->name('.customers.plan');
+        Route::post('/customers/{user}/wallet', [Admin\CustomerController::class, 'adjustWallet'])->middleware(['permission:billing.manage', 'throttle:sensitive'])->name('.customers.wallet');
         Route::post('/subdomains/{subdomain}/{action}', [Admin\CustomerController::class, 'subdomainAction'])->whereIn('action', ['suspend', 'resume', 'delete'])->name('.subdomains.action');
         Route::post('/mailboxes/{mailbox}/{action}', [Admin\CustomerController::class, 'mailboxAction'])->whereIn('action', ['suspend', 'resume', 'delete'])->name('.mailboxes.action');
     });
@@ -218,6 +219,7 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::get('/{domain}', 'show')->name('.show');
         Route::put('/{domain}', 'update')->name('.update');
         Route::put('/{domain}/capabilities', 'capabilities')->name('.capabilities');
+        Route::put('/{domain}/pricing', 'pricing')->name('.pricing');
         Route::post('/{domain}/mail', 'configureMail')->name('.mail');
         Route::post('/{domain}/mail/publish', 'publishMailDns')->name('.mail.publish');
         Route::post('/{domain}/mail/check', 'checkMailDns')->name('.mail.check');

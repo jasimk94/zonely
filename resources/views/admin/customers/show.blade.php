@@ -9,7 +9,7 @@
 <div class="grid gap-6 lg:grid-cols-3">
     <div class="space-y-6 lg:col-span-2">
         <div class="card">
-            <div class="card-header"><h2 class="card-title">Subdomains ({{ $subdomains->count() }})</h2></div>
+            <div class="card-header"><h2 class="card-title">Domains ({{ $subdomains->count() }})</h2></div>
             <div class="table-wrap"><table class="table" data-stack><tbody class="divide-y divide-slate-100">
                 @forelse ($subdomains as $s)
                     <tr><td data-label="Subdomain" class="font-mono">{{ $s->fqdn }}</td><td data-label="Target" class="font-mono text-xs">{{ $s->record_type }} {{ \Illuminate\Support\Str::limit($s->target, 30) }}</td><td data-label="Status"><x-badge :status="$s->status" /></td>
@@ -24,7 +24,7 @@
             </tbody></table></div>
         </div>
         <div class="card">
-            <div class="card-header"><h2 class="card-title">Mailboxes ({{ $mailboxes->count() }})</h2></div>
+            <div class="card-header"><h2 class="card-title">Email accounts ({{ $mailboxes->count() }})</h2></div>
             <div class="table-wrap"><table class="table" data-stack><tbody class="divide-y divide-slate-100">
                 @forelse ($mailboxes as $m)
                     <tr><td data-label="Address" class="font-mono">{{ $m->address }}</td><td data-label="Type">{{ $m->type }}</td><td data-label="Status"><x-badge :status="$m->status" /></td>
@@ -56,6 +56,29 @@
             <div><label class="label" for="tenant_id">Tenant</label><select id="tenant_id" name="tenant_id" class="input"><option value="">—</option>@foreach ($tenants as $t)<option value="{{ $t->id }}" @selected($user->tenant_id === $t->id)>{{ $t->name }}</option>@endforeach</select></div>
             <button class="btn-primary w-full">Save</button>
         </form>
+        <div class="card card-body space-y-3">
+            <div class="flex items-baseline justify-between"><h2 class="card-title">Balance</h2><span class="text-lg font-semibold text-slate-900">BDT {{ number_format((float) $user->balance, 2) }}</span></div>
+            @can('perm', 'billing.manage')
+            <form method="POST" action="{{ route('admin.customers.wallet', $user) }}" class="space-y-2" data-confirm="Change this customer's balance? This is recorded in the ledger and audit log.">
+                @csrf
+                <div class="grid grid-cols-2 gap-2">
+                    <select name="direction" class="input" aria-label="Direction"><option value="credit">Add credit</option><option value="debit">Deduct</option></select>
+                    <input name="amount" type="number" step="0.01" min="0.01" class="input" placeholder="Amount" aria-label="Amount" required>
+                </div>
+                <input name="reason" class="input" maxlength="255" placeholder="Reason (kept in the ledger)" required>
+                @error('amount')<p class="error">{{ $message }}</p>@enderror
+                <button class="btn-secondary w-full">Apply adjustment</button>
+            </form>
+            @endcan
+            @if ($walletTransactions->isNotEmpty())
+                <ul class="divide-y divide-slate-100 text-xs">
+                    @foreach ($walletTransactions as $t)
+                        <li class="flex items-center justify-between gap-2 py-1.5"><span class="min-w-0 truncate text-slate-600" title="{{ $t->description }}">{{ $t->created_at->format('M j') }} · {{ $t->description }}</span>
+                            <span class="shrink-0 font-medium {{ $t->isCredit() ? 'text-emerald-700' : 'text-slate-800' }}">{{ $t->isCredit() ? '+' : '' }}{{ number_format((float) $t->amount, 2) }}</span></li>
+                    @endforeach
+                </ul>
+            @endif
+        </div>
         <form method="POST" action="{{ route('admin.customers.plan', $user) }}" class="card card-body space-y-3">
             @csrf
             <h2 class="card-title">Assign plan</h2>

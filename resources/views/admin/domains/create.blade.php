@@ -9,7 +9,7 @@
         <h3 class="mt-6 mb-3 text-sm font-semibold text-slate-900">Initial services</h3>
         <p class="mb-3 text-xs text-slate-500">Both services are OFF by default. Enable only what this domain should offer.</p>
         <div class="flex flex-wrap gap-6">
-            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="subdomain_enabled" value="1" class="checkbox"> Subdomain service</label>
+            <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="subdomain_enabled" value="1" class="checkbox"> Domain service</label>
             <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="mail_enabled" value="1" class="checkbox"> Mail service</label>
         </div>
     </div>

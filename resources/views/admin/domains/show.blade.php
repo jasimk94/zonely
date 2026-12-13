@@ -23,7 +23,7 @@
     <form method="POST" action="{{ route('admin.domains.capabilities', $domain) }}" class="card" x-data="{ on: {{ $c->subdomain_enabled ? 'true' : 'false' }}, was: {{ $c->subdomain_enabled ? 'true' : 'false' }}, policy: '{{ $c->subdomain_off_policy }}' }">
         @csrf @method('PUT')
         <input type="hidden" name="subdomain_enabled_present" value="1">
-        <div class="card-header"><div><h2 class="card-title">Subdomain service</h2><p class="text-xs text-slate-500">Controls whether customers can create subdomains here.</p></div>
+        <div class="card-header"><div><h2 class="card-title">Domain service</h2><p class="text-xs text-slate-500">Controls whether customers can register domains (e.g. name.{{ $domain->name }}) here.</p></div>
             <label class="relative inline-flex cursor-pointer items-center"><input type="hidden" name="subdomain_enabled" value="0"><input type="checkbox" name="subdomain_enabled" value="1" x-model="on" class="peer sr-only"><span class="h-6 w-11 rounded-full bg-slate-300 transition peer-checked:bg-emerald-500 after:absolute after:left-0.5 after:top-0.5 after:size-5 after:rounded-full after:bg-white after:transition peer-checked:after:translate-x-5"></span><span class="ml-2 text-sm font-semibold" x-text="on ? 'ON' : 'OFF'"></span></label>
         </div>
         <div class="space-y-3 p-6 text-sm">
@@ -39,7 +39,7 @@
                 <p class="text-xs text-amber-700">Mail on this domain is not affected. Nothing is deleted.</p>
             </div>
             <p class="text-xs text-slate-500">Mail on this domain is controlled separately.</p>
-            <div class="flex justify-end"><button class="btn-primary btn-sm" @click="if (was && !on && !confirm('Turn off Subdomain service on {{ $domain->name }}?')) $event.preventDefault()">Save subdomain switch</button></div>
+            <div class="flex justify-end"><button class="btn-primary btn-sm" @click="if (was && !on && !confirm('Turn off Domain service on {{ $domain->name }}?')) $event.preventDefault()">Save domain switch</button></div>
         </div>
     </form>
 
@@ -60,7 +60,7 @@
                 <select name="mail_off_policy" class="input">
                     @foreach (['keep_active' => 'Keep active (no new ones)', 'read_only' => 'Read-only', 'suspend' => 'Suspend'] as $v => $l)<option value="{{ $v }}" @selected($c->mail_off_policy === $v)>{{ $l }}</option>@endforeach
                 </select>
-                <p class="text-xs text-amber-700">Subdomains on this domain are not affected. Nothing is deleted.</p>
+                <p class="text-xs text-amber-700">Customer domains here are not affected. Nothing is deleted.</p>
             </div>
             @if (! $domain->mailDomain)<p class="text-xs text-amber-700">No mail provider configured yet — customers won't see this domain for mail until one is set below.</p>@endif
             <div class="flex justify-end"><button class="btn-primary btn-sm" @click="if (was && !on && !confirm('Turn off Mail service on {{ $domain->name }}?')) $event.preventDefault()">Save mail switches</button></div>
@@ -70,6 +70,16 @@
 
 <div class="grid gap-6 lg:grid-cols-3">
     <div class="space-y-6 lg:col-span-2">
+        <form method="POST" action="{{ route('admin.domains.pricing', $domain) }}" class="card">
+            @csrf @method('PUT')
+            <div class="card-header"><div><h2 class="card-title">Pricing</h2><p class="text-xs text-slate-500">Charged from the customer's balance per year. Leave empty for no charge (plan limits still apply).</p></div></div>
+            <div class="card-body grid gap-4 sm:grid-cols-2">
+                <x-field name="domain_price_yearly" label="Domain price per year (BDT)" type="number" step="0.01" min="0" max="1000000" :value="(float) $c->domain_price_yearly > 0 ? $c->domain_price_yearly : null" placeholder="Free" />
+                <x-field name="mailbox_price_yearly" label="Email account price per year (BDT)" type="number" step="0.01" min="0" max="1000000" :value="(float) $c->mailbox_price_yearly > 0 ? $c->mailbox_price_yearly : null" placeholder="Free" />
+            </div>
+            <div class="flex justify-end border-t border-slate-100 px-6 py-4"><button class="btn-primary">Save pricing</button></div>
+        </form>
+
         <form method="POST" action="{{ route('admin.domains.update', $domain) }}" class="card">
             @csrf @method('PUT')
             <div class="card-header"><h2 class="card-title">Settings</h2></div>

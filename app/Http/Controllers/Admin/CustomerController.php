@@ -42,10 +42,24 @@ class CustomerController extends Controller
             'subdomains' => Subdomain::where('user_id', $user->id)->with('domain')->latest()->get(),
             'mailboxes' => Mailbox::where('user_id', $user->id)->latest()->get(),
             'invoices' => $user->invoices()->latest('issued_at')->limit(10)->get(),
+            'walletTransactions' => $user->walletTransactions()->latest('id')->limit(10)->get(),
             'plans' => Plan::where('is_active', true)->orderBy('sort_order')->get(),
             'tenants' => Tenant::orderBy('name')->get(),
             'roles' => $this->assignableRoles($user),
         ]);
+    }
+
+    public function adjustWallet(Request $request, User $user, \App\Services\Wallet\WalletService $wallet): RedirectResponse
+    {
+        $data = $request->validate([
+            'direction' => 'required|in:credit,debit',
+            'amount' => 'required|numeric|min:0.01|max:1000000',
+            'reason' => 'required|string|min:3|max:255',
+        ]);
+        $amount = number_format((float) $data['amount'], 2, '.', '');
+        $wallet->adjust($user, $data['direction'] === 'debit' ? '-'.$amount : $amount, $data['reason'], $request->user());
+
+        return back()->with('success', 'Balance '.($data['direction'] === 'debit' ? 'reduced' : 'increased').' by BDT '.$amount.'. New balance: BDT '.$wallet->balance($user->refresh()).'.');
     }
 
     public function store(Request $request): RedirectResponse
