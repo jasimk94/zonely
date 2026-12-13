@@ -204,3 +204,5 @@ php artisan test
 ---
 
 **Going live?** See `docs/DEPLOYMENT-VPS-POSTGRESQL.md` (VPS) or `docs/DEPLOYMENT-HOSTINGER-CPANEL.md` (shared hosting). Never use the demo data or `APP_DEBUG=true` on a live site.
+
+> **"Cloudflare rejected the API token" / "missing the permission …"?** Admin → Cloudflare → **Check permissions** lists what the token lacks. Add it in Cloudflare (My Profile → API Tokens → **Edit** the token; its value stays the same), then click **Retry failed setups**. To use a different token, click **Replace token**. Failed setups are also retried automatically every hour.

@@ -457,6 +457,10 @@ Every DNS change the app makes is shown in **Admin → DNS records & history**. 
 
 ---
 
+> **"Cloudflare rejected the API token" / "missing the permission …"?** Admin → Cloudflare → **Check permissions** lists what the token lacks. Add it in Cloudflare (My Profile → API Tokens → **Edit** the token; its value stays the same), then click **Retry failed setups**. To use a different token, click **Replace token**. Failed setups are also retried automatically every hour.
+
+---
+
 ## G. bKash payments
 
 1. **Sandbox first.** Admin → **bKash payment API**:

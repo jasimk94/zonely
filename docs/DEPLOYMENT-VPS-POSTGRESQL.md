@@ -524,3 +524,5 @@ systemctl status nginx php8.3-fpm postgresql redis-server
 - [ ] Automatic security updates are on: `apt install unattended-upgrades && dpkg-reconfigure -plow unattended-upgrades`.
 - [ ] Backups are copied off the server regularly, and `/root/zonely-credentials.txt` and `APP_KEY` are kept somewhere private.
 - [ ] No demo data in production. Never run `DemoSeeder` or `PrototypeSeeder` on the live site.
+
+> **"Cloudflare rejected the API token" / "missing the permission …"?** Admin → Cloudflare → **Check permissions** lists what the token lacks. Add it in Cloudflare (My Profile → API Tokens → **Edit** the token; its value stays the same), then click **Retry failed setups**. To use a different token, click **Replace token**. Failed setups are also retried automatically every hour.
