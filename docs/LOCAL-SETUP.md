@@ -32,7 +32,7 @@ docker compose version
 ### A2. Get the code
 
 Either:
-- unzip **`zonely-release.zip`** anywhere, for example `C:\zonely` or `~/zonely`, or
+- unzip **`zonely-docker.zip`** (or `zonely-release.zip`) anywhere, for example `C:\zonely` or `~/zonely`, or
 - clone the repository: `git clone https://github.com/jasimk94/zonely.git`.
 
 Then open a terminal **inside that folder**, the one that contains `docker-compose.yml`:
@@ -43,6 +43,10 @@ cd ~/zonely         # Mac / Linux
 ```
 
 ### A3. Start it
+
+**Easiest:** double-click **`start-windows.bat`** (Windows), or run `bash start-mac-linux.sh` (Mac/Linux). It starts everything, waits until it is ready and opens the website. Stop it with `stop-windows.bat` / `stop-mac-linux.sh` (your data is kept).
+
+Or by hand:
 
 ```bash
 docker compose up --build

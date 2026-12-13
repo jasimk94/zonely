@@ -13,3 +13,4 @@ CHANGELOG.md export-ignore
 *.sh text eol=lf
 docker/* text eol=lf
 artisan text eol=lf
+*.bat text eol=crlf

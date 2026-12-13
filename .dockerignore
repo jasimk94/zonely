@@ -13,5 +13,5 @@ storage/framework/sessions/*
 storage/framework/views/*
 storage/app/private/*
 bootstrap/cache/*.php
-zonely-release.zip
+*.zip
 .phpunit.cache

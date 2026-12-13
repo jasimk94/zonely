@@ -13,6 +13,8 @@ if [ -z "$APP_KEY" ]; then
   fi
   APP_KEY="$(cat "$KEYFILE")"; export APP_KEY
 fi
+# Also write it to .env so "docker compose exec app php artisan ..." commands see the same key.
+printf 'APP_KEY=%s\n' "$APP_KEY" > .env
 
 export PGPASSWORD="$DB_PASSWORD"
 until pg_isready -h "$DB_HOST" -p "${DB_PORT:-5432}" -U "$DB_USERNAME" -q; do
