@@ -104,7 +104,7 @@ class DomainEligibilityService
         if ($domain->dns_mode !== 'cloudflare' || ! $domain->zone || ! $domain->zone->isActive()) {
             throw ServiceException::make('dns_unavailable', 'DNS automation is not active for this domain.', 'domain', 409);
         }
-        $this->entitlements->assertAllowed($user, 'subdomain.enabled', 'Your plan does not include subdomains.');
+        $this->entitlements->assertAllowed($user, 'subdomain.enabled', 'Your plan does not include domains.');
         $this->assertPlanEligible($user, $domain);
         $this->entitlements->assertWithinLimit($user, 'subdomain.max', 'subdomains');
         if ($error = $this->subdomainCapacityError($user, $domain)) {
@@ -240,15 +240,15 @@ class DomainEligibilityService
     {
         $base = Subdomain::where('domain_id', $domain->id)->whereIn('status', Subdomain::COUNTED_STATUSES);
         if ($domain->max_subdomains !== null && (clone $base)->count() >= $domain->max_subdomains) {
-            return 'This domain has no subdomain capacity left.';
+            return 'No more domains can be registered on this parent domain.';
         }
         $perUser = $this->perUserLimit($user, $domain, 'max_subdomains_per_user') ?? $domain->per_user_subdomain_limit;
         if ($perUser !== null && (clone $base)->where('user_id', $user->id)->count() >= $perUser) {
-            return "You can create at most {$perUser} subdomain(s) on this domain.";
+            return "You can create at most {$perUser} domain(s) on this parent domain.";
         }
         if ($domain->per_tenant_subdomain_limit !== null && $user->tenant_id
             && (clone $base)->where('tenant_id', $user->tenant_id)->count() >= $domain->per_tenant_subdomain_limit) {
-            return 'Your organization has reached its subdomain limit on this domain.';
+            return 'Your organization has reached its domain limit on this parent domain.';
         }
 
         return null;

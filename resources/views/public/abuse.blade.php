@@ -3,11 +3,11 @@
 @section('content')
 <div class="mx-auto max-w-xl px-4 py-16 sm:px-6">
     <h1 class="text-3xl font-semibold tracking-tight text-slate-900">Report abuse</h1>
-    <p class="mt-2 text-slate-600">Report spam, phishing, malware or other misuse of a subdomain or address hosted on our platform.</p>
+    <p class="mt-2 text-slate-600">Report spam, phishing, malware or other misuse of a domain or address hosted on our platform.</p>
     <form method="POST" action="{{ route('public.abuse.send') }}" class="card card-body mt-8 space-y-4">
         @csrf
         <div><label class="label">What are you reporting?</label>
-            <select name="target_type" class="input" required>@foreach (['subdomain' => 'Subdomain / website', 'temp_inbox' => 'Temporary address', 'mailbox' => 'Mailbox / sender', 'domain' => 'Domain', 'user' => 'Account'] as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
+            <select name="target_type" class="input" required>@foreach (['subdomain' => 'Hosted domain / website', 'temp_inbox' => 'Temporary address', 'mailbox' => 'Mailbox / sender', 'domain' => 'Domain', 'user' => 'Account'] as $v => $l)<option value="{{ $v }}">{{ $l }}</option>@endforeach</select></div>
         <x-field name="target_value" label="Hostname or email address" placeholder="e.g. shop.example.com" required />
         <div><label class="label">Category</label>
             <select name="category" class="input" required>@foreach (['spam', 'phishing', 'malware', 'illegal', 'other'] as $c)<option value="{{ $c }}">{{ ucfirst($c) }}</option>@endforeach</select></div>

@@ -30,6 +30,6 @@
 </div>
 <div class="card">
     <div class="card-header"><h2 class="card-title">Recent DNS changes</h2></div>
-    <ul class="divide-y divide-slate-100 text-sm">@forelse ($history as $h)<li class="flex justify-between gap-3 px-5 py-2.5"><span class="font-mono text-xs">{{ $h->action }} {{ $h->metadata['name'] ?? $h->metadata['fqdn'] ?? '' }}</span><span class="shrink-0 text-xs text-slate-500">{{ $h->actor?->name ?? 'system' }} · {{ $h->created_at->diffForHumans() }}</span></li>@empty<li class="px-5 py-4 text-slate-500">No changes.</li>@endforelse</ul>
+    <ul class="divide-y divide-slate-100 text-sm">@forelse ($history as $h)<li class="flex flex-wrap justify-between gap-x-3 gap-y-0.5 px-5 py-2.5"><span class="font-mono text-xs">{{ $h->action }} {{ $h->metadata['name'] ?? $h->metadata['fqdn'] ?? '' }}</span><span class="shrink-0 text-xs text-slate-500">{{ $h->actor?->name ?? 'system' }} · {{ $h->created_at->diffForHumans() }}</span></li>@empty<li class="px-5 py-4 text-slate-500">No changes.</li>@endforelse</ul>
 </div>
 @endsection

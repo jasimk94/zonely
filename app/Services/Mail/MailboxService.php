@@ -87,7 +87,13 @@ class MailboxService
             return $mailbox;
         });
 
-        MailboxProviderAction::dispatch($mailbox->id, 'create', $password)->afterCommit();
+        // The built-in mail server makes no network calls: provision at once so the account can
+        // send and receive immediately. External providers are provisioned on the queue.
+        if ($mailbox->loadMissing('mailDomain.provider')->mailDomain?->provider?->driver === 'local_mail') {
+            MailboxProviderAction::dispatchSync($mailbox->id, 'create', $password);
+        } else {
+            MailboxProviderAction::dispatch($mailbox->id, 'create', $password)->afterCommit();
+        }
 
         return [$mailbox->refresh(), $password];
     }

@@ -170,7 +170,7 @@ class DomainCapabilityService
         foreach ($subs as $sub) {
             match ($policy) {
                 'read_only' => $sub->update(['status' => 'read_only']),
-                'suspend' => $this->subdomains->suspend($actor, $sub, 'Subdomain service disabled for '.$domain->name),
+                'suspend' => $this->subdomains->suspend($actor, $sub, 'Domain service disabled for '.$domain->name),
                 'migrate' => $this->subdomains->migrate($actor, $sub, $migrateTo),
                 default => null,
             };

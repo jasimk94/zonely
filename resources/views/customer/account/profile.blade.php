@@ -22,7 +22,7 @@
     <div class="card-header"><h2 class="card-title text-rose-700">Delete account</h2><button type="button" @click="open = !open" class="btn-secondary btn-sm">Request deletion</button></div>
     <form x-show="open" x-cloak method="POST" action="{{ route('dashboard.account.delete') }}" class="space-y-4 p-6">
         @csrf
-        <p class="text-sm text-slate-600">We'll remove your subdomains, mailboxes and inboxes and close your account. Invoices are kept as required by law. This cannot be undone.</p>
+        <p class="text-sm text-slate-600">We'll remove your domains, mailboxes and inboxes and close your account. Invoices are kept as required by law. This cannot be undone.</p>
         <x-field name="password" label="Confirm with your password" type="password" required autocomplete="current-password" />
         <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="confirm" value="1" class="checkbox" required> I understand this is permanent</label>
         <button class="btn-danger">Delete my account</button>

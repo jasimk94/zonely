@@ -6,7 +6,7 @@
     <p>You may not use {{ $brand['name'] }} to:</p>
     <ul>
         <li>Send or facilitate spam, phishing, malware distribution or fraud.</li>
-        <li>Impersonate others or host deceptive content on subdomains.</li>
+        <li>Impersonate others or host deceptive content on your domains.</li>
         <li>Bypass third-party identity verification, rate limits, bans or anti-abuse controls using temporary addresses.</li>
         <li>Create accounts in bulk or automate inbox creation beyond published limits.</li>
         <li>Point DNS records at private, internal or otherwise prohibited targets.</li>

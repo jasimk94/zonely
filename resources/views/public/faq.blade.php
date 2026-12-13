@@ -2,11 +2,11 @@
 @section('title', 'FAQ')
 @section('content')
 @php $faqs = [
-    ['Why can I see a domain in Subdomains but not in Mail?', 'Each domain has independent service switches. A domain enabled for subdomains is not automatically enabled for mail, and vice versa.'],
-    ['How long does a new subdomain take?', 'The DNS record is usually created within seconds. Public resolution can take a few minutes depending on caches.'],
+    ['Why can I see a domain in Domains but not in Mail?', 'Each domain has independent service switches. A domain enabled for domains is not automatically enabled for mail, and vice versa.'],
+    ['How long does a new domain take?', 'The DNS record is usually created within seconds. Public resolution can take a few minutes depending on caches.'],
     ['Will every website accept a temporary address?', 'No. Some services block disposable addresses. We do not promise universal acceptance.'],
     ['Can temporary inboxes send email?', 'No. Temporary inboxes are receive-only and attachments are disabled.'],
-    ['What happens if my payment fails?', 'Your subscription enters a past-due and then a grace period. Existing subdomains and mailboxes are kept; creating new ones may be paused until you renew.'],
+    ['What happens if my payment fails?', 'Your subscription enters a past-due and then a grace period. Existing domains and mailboxes are kept; creating new ones may be paused until you renew.'],
     ['Do you store my mailbox password?', 'No. It is passed to the mail provider and shown to you once.'],
     ['Can I use my own domain?', 'Yes, on plans that include custom domains. Verify ownership with a TXT record; DNS can be automated through your own Cloudflare account or managed manually.'],
     ['Do you register domains?', 'Not yet. Domain registration and registrar-level nameserver changes need a registrar integration, which is planned separately.'],

@@ -2,7 +2,7 @@
 @section('title', 'Log in')
 @section('content')
 <h1 class="text-xl font-semibold text-slate-900">Welcome back</h1>
-<p class="mt-1 text-sm text-slate-500">Log in to manage your subdomains and mail.</p>
+<p class="mt-1 text-sm text-slate-500">Log in to manage your domains and mail.</p>
 <form method="POST" action="{{ route('login') }}" class="mt-6 space-y-4">
     @csrf
     <x-field name="email" type="email" label="Email" required autofocus autocomplete="email" />

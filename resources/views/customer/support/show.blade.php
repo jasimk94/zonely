@@ -1,7 +1,7 @@
 @extends('layouts.app')
 @section('title', $ticket->subject)
 @section('content')
-<x-page-header :title="$ticket->subject" :subtitle="ucfirst($ticket->category).' · opened '.$ticket->created_at->toFormattedDateString()">
+<x-page-header :title="$ticket->subject" :subtitle="($ticket->category === 'subdomain' ? 'Domain' : ucfirst($ticket->category)).' · opened '.$ticket->created_at->toFormattedDateString()">
     <x-slot:actions><x-badge :status="$ticket->status" />@if ($ticket->status !== 'closed')<form method="POST" action="{{ route('dashboard.support.close', $ticket) }}">@csrf<button class="btn-secondary btn-sm">Close ticket</button></form>@endif</x-slot:actions>
 </x-page-header>
 <div class="max-w-3xl">

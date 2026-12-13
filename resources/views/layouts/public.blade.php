@@ -6,7 +6,7 @@
     <div class="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
         <x-logo />
         <nav class="hidden items-center gap-1 lg:flex">
-            @foreach ([['public.subdomains', 'Subdomains'], ['public.mail', 'Email'], ['temp-mail', 'Temp mail'], ['public.pricing', 'Pricing'], ['public.docs', 'How it works'], ['public.faq', 'FAQ']] as [$r, $l])
+            @foreach ([['public.subdomains', 'Domains'], ['public.mail', 'Email'], ['temp-mail', 'Temp mail'], ['public.pricing', 'Pricing'], ['public.docs', 'How it works'], ['public.faq', 'FAQ']] as [$r, $l])
                 <a href="{{ route($r) }}" class="rounded-lg px-3 py-2 text-sm font-medium no-underline {{ request()->routeIs($r) ? 'text-slate-900' : 'text-slate-600 hover:text-slate-900' }}">{{ $l }}</a>
             @endforeach
         </nav>
@@ -21,7 +21,7 @@
         <button @click="open = !open" class="btn-ghost lg:hidden" aria-label="Menu"><svg class="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg></button>
     </div>
     <div x-show="open" x-cloak class="border-t border-slate-200 px-4 py-3 lg:hidden">
-        @foreach ([['public.subdomains', 'Subdomains'], ['public.mail', 'Email'], ['temp-mail', 'Temp mail'], ['public.custom-email', 'Custom-domain email'], ['public.pricing', 'Pricing'], ['public.docs', 'How it works'], ['public.faq', 'FAQ'], ['public.contact', 'Contact']] as [$r, $l])
+        @foreach ([['public.subdomains', 'Domains'], ['public.mail', 'Email'], ['temp-mail', 'Temp mail'], ['public.custom-email', 'Custom-domain email'], ['public.pricing', 'Pricing'], ['public.docs', 'How it works'], ['public.faq', 'FAQ'], ['public.contact', 'Contact']] as [$r, $l])
             <a href="{{ route($r) }}" class="block rounded-lg px-3 py-2.5 text-sm font-medium text-slate-700 no-underline hover:bg-slate-50">{{ $l }}</a>
         @endforeach
         <div class="mt-3 grid grid-cols-2 gap-2">
@@ -42,12 +42,12 @@
     <div class="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 md:grid-cols-4">
         <div>
             <x-logo />
-            <p class="mt-3 text-sm text-slate-500">Subdomains and email on domains you can trust. DNS automation powered by Cloudflare.</p>
+            <p class="mt-3 text-sm text-slate-500">Domains and email on domains you can trust. DNS automation powered by Cloudflare.</p>
         </div>
         <div>
             <p class="text-sm font-semibold text-slate-900">Products</p>
             <ul class="mt-3 space-y-2 text-sm">
-                <li><a href="{{ route('public.subdomains') }}" class="text-slate-600 no-underline hover:text-slate-900">Subdomains</a></li>
+                <li><a href="{{ route('public.subdomains') }}" class="text-slate-600 no-underline hover:text-slate-900">Domains</a></li>
                 <li><a href="{{ route('temp-mail') }}" class="text-slate-600 no-underline hover:text-slate-900">Temporary mail</a></li>
                 <li><a href="{{ route('public.custom-email') }}" class="text-slate-600 no-underline hover:text-slate-900">Custom-domain email</a></li>
                 <li><a href="{{ route('public.pricing') }}" class="text-slate-600 no-underline hover:text-slate-900">Pricing</a></li>

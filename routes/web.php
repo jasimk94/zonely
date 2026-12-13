@@ -15,7 +15,8 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 Route::get('/', [PublicController::class, 'home'])->name('home');
-Route::get('/subdomains', [PublicController::class, 'subdomains'])->name('public.subdomains');
+Route::get('/domains', [PublicController::class, 'subdomains'])->name('public.subdomains');
+Route::redirect('/subdomains', '/domains', 301);
 Route::get('/email', [PublicController::class, 'mail'])->name('public.mail');
 Route::get('/custom-domain-email', [PublicController::class, 'customEmail'])->name('public.custom-email');
 Route::get('/pricing', [PublicController::class, 'pricing'])->name('public.pricing');

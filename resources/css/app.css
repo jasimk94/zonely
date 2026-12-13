@@ -37,6 +37,9 @@
     .card-title { @apply text-base font-semibold text-slate-900; }
 
     .table-wrap { @apply -mx-px overflow-x-auto; }
+    /* Grid/flex children may shrink below their content so tables scroll inside .table-wrap on phones. */
+    main .grid > *, main .flex-1 { min-width: 0; }
+    p .font-mono { overflow-wrap: anywhere; }
     .table { @apply min-w-full divide-y divide-slate-200 text-sm; }
     .table th { @apply whitespace-nowrap bg-slate-50 px-4 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500; }
     .table td { @apply whitespace-nowrap px-4 py-3 align-middle text-slate-700; }

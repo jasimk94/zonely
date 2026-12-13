@@ -23,9 +23,9 @@
                 </p>
                 <div class="mt-6 space-y-4 text-sm">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Subdomain</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Domain</p>
                         <ul class="mt-2 space-y-1.5 text-slate-600">
-                            <li>{{ ($f['subdomain.enabled'] ?? false) ? (($f['subdomain.max'] ?? null) === null ? 'Unlimited' : $f['subdomain.max']).' subdomain(s)' : 'Not included' }}</li>
+                            <li>{{ ($f['subdomain.enabled'] ?? false) ? (($f['subdomain.max'] ?? null) === null ? 'Unlimited' : $f['subdomain.max']).' domain(s)' : 'Not included' }}</li>
                             @if ($f['subdomain.custom_target'] ?? false)<li>Custom A/AAAA/CNAME targets</li>@endif
                             @if ($f['dns.manage'] ?? false)<li>DNS record management</li>@endif
                         </ul>

@@ -28,7 +28,7 @@
         </div>
         <div class="space-y-3 p-6 text-sm">
             <div x-show="was && !on" x-cloak class="space-y-3 rounded-lg bg-amber-50 p-4">
-                <p class="text-amber-800">{{ $stats['subdomains'] }} existing subdomain(s). What should happen to them?</p>
+                <p class="text-amber-800">{{ $stats['subdomains'] }} existing customer domain(s). What should happen to them?</p>
                 <select name="subdomain_off_policy" x-model="policy" class="input">
                     <option value="keep_active">Keep active (no new ones)</option>
                     <option value="read_only">Read-only (no edits)</option>

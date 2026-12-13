@@ -5,8 +5,8 @@
     <div class="mx-auto max-w-7xl px-4 pt-16 pb-20 sm:px-6 lg:pt-24">
         <div class="mx-auto max-w-3xl text-center">
             <p class="inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs font-medium text-slate-600">Cloudflare-powered DNS automation</p>
-            <h1 class="mt-6 text-4xl font-semibold tracking-tight text-slate-900 sm:text-6xl">Subdomains and email, <span class="text-brand">done properly.</span></h1>
-            <p class="mt-6 text-lg leading-8 text-slate-600">Claim a subdomain in seconds, spin up a disposable inbox, or host real mailboxes on your own domain. Two clear products, one trustworthy dashboard.</p>
+            <h1 class="mt-6 text-4xl font-semibold tracking-tight text-slate-900 sm:text-6xl">Domains and email, <span class="text-brand">done properly.</span></h1>
+            <p class="mt-6 text-lg leading-8 text-slate-600">Claim a domain in seconds, spin up a disposable inbox, or host real mailboxes on your own domain. Two clear products, one trustworthy dashboard.</p>
             <div class="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
                 <a href="{{ route('register') }}" class="btn-primary px-6">Create free account</a>
                 <a href="{{ route('temp-mail') }}" class="btn-secondary px-6">Try temporary mail</a>
@@ -16,7 +16,7 @@
         <div class="mx-auto mt-16 grid max-w-5xl gap-6 md:grid-cols-2">
             <a href="{{ route('public.subdomains') }}" class="card group p-6 no-underline transition hover:shadow-md">
                 <div class="flex size-11 items-center justify-center rounded-lg bg-brand/10 text-brand"><svg class="size-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.6"><path stroke-linecap="round" d="M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 010 18"/></svg></div>
-                <h2 class="mt-4 text-lg font-semibold text-slate-900">Subdomain Management</h2>
+                <h2 class="mt-4 text-lg font-semibold text-slate-900">Domain Management</h2>
                 <p class="mt-2 text-sm text-slate-600">Pick a parent domain, choose your label, and we publish the DNS record through Cloudflare. Status, propagation checks and history included.</p>
                 <p class="mt-4 font-mono text-sm text-slate-500">shop.<span class="text-slate-900">example.com</span></p>
             </a>
@@ -32,7 +32,7 @@
 
 <section class="border-y border-slate-200 bg-slate-50 py-16">
     <div class="mx-auto grid max-w-7xl gap-8 px-4 sm:px-6 md:grid-cols-3">
-        @foreach ([['Separate by design', 'Subdomain and Mail are independent products with their own quotas, status and workflows. You always know what you are creating.'], ['Verified before activation', 'Payments are confirmed server-to-server with bKash before anything is activated. No surprises, no double charges.'], ['Nothing silently deleted', 'If a service or payment lapses, your resources are kept and you are notified. Clear grace periods, clear rules.']] as [$t, $d])
+        @foreach ([['Separate by design', 'Domain and Mail are independent products with their own quotas, status and workflows. You always know what you are creating.'], ['Verified before activation', 'Payments are confirmed server-to-server with bKash before anything is activated. No surprises, no double charges.'], ['Nothing silently deleted', 'If a service or payment lapses, your resources are kept and you are notified. Clear grace periods, clear rules.']] as [$t, $d])
             <div><h3 class="font-semibold text-slate-900">{{ $t }}</h3><p class="mt-2 text-sm text-slate-600">{{ $d }}</p></div>
         @endforeach
     </div>
