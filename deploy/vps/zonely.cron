@@ -1,0 +1,3 @@
+# /etc/cron.d/zonely  - Laravel scheduler (expirations, DNS checks, payment sweep, cleanup)
+SHELL=/bin/bash
+* * * * * zonely cd /var/www/zonely && /usr/bin/php artisan schedule:run >> /dev/null 2>&1
