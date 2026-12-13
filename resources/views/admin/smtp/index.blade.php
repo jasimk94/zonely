@@ -27,7 +27,7 @@
             <div class="grid gap-4 sm:grid-cols-6">
                 <x-field class="sm:col-span-4" name="host" label="SMTP host" :value="$smtp['host']" placeholder="smtp.example.com" autocomplete="off" />
                 <div class="sm:col-span-2"><label class="label" for="port">Port</label>
-                    <input id="port" name="port" type="number" min="1" max="65535" x-model="port" class="input">
+                    <input id="port" name="port" type="number" min="1" max="65535" x-model="port" value="{{ old('port', $smtp['port']) }}" class="input">
                     @error('port')<p class="error">{{ $message }}</p>@enderror</div>
             </div>
             <div>
@@ -35,7 +35,7 @@
                 <div class="grid gap-2 sm:grid-cols-3">
                     @foreach (['tls' => ['STARTTLS', 'Usually port 587', '587'], 'ssl' => ['SSL/TLS', 'Usually port 465', '465'], 'none' => ['None', 'Not recommended', '25']] as $v => [$t, $h, $p])
                         <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 has-[:checked]:border-brand has-[:checked]:bg-slate-50">
-                            <input type="radio" name="encryption" value="{{ $v }}" x-model="enc" @change="port = '{{ $p }}'" class="mt-0.5">
+                            <input type="radio" name="encryption" value="{{ $v }}" x-model="enc" @checked(old('encryption', $smtp['encryption']) === $v) @change="port = '{{ $p }}'" class="mt-0.5">
                             <span><span class="block text-sm font-medium">{{ $t }}</span><span class="text-xs text-slate-500">{{ $h }}</span></span>
                         </label>
                     @endforeach

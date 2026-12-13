@@ -71,7 +71,7 @@ class BillingController extends Controller
 
     public function invoices(Request $request): JsonResponse
     {
-        return ApiResponse::ok(Invoice::visibleTo($request->user())->latest('issued_at')->paginate(25)->through(fn ($i) => new InvoiceResource($i)));
+        return ApiResponse::ok(Invoice::ownedBy($request->user())->latest('issued_at')->paginate(25)->through(fn ($i) => new InvoiceResource($i)));
     }
 
     public function invoice(Request $request, Invoice $invoice): JsonResponse

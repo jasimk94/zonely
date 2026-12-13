@@ -20,6 +20,12 @@ trait BelongsToTenant
     }
 
     /** Resources the given user may see: own resources, or the whole tenant for reseller staff. */
+    /** Only the user's own records (the customer dashboard and API are personal, also for staff). */
+    public function scopeOwnedBy(Builder $query, User $user): Builder
+    {
+        return $query->where($this->getTable().'.user_id', $user->id);
+    }
+
     public function scopeVisibleTo(Builder $query, User $user): Builder
     {
         if ($user->isStaff()) {

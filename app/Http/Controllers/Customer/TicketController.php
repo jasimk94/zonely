@@ -15,7 +15,7 @@ class TicketController extends Controller
 
     public function index(Request $request): View
     {
-        return view('customer.support.index', ['tickets' => SupportTicket::visibleTo($request->user())->latest('last_reply_at')->paginate(20)]);
+        return view('customer.support.index', ['tickets' => SupportTicket::ownedBy($request->user())->latest('last_reply_at')->paginate(20)]);
     }
 
     public function create(): View

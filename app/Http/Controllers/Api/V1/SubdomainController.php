@@ -25,7 +25,7 @@ class SubdomainController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $q = Subdomain::visibleTo($request->user())->with('domain')
+        $q = Subdomain::ownedBy($request->user())->with('domain')
             ->when($request->query('status'), fn ($q, $s) => $q->where('status', $s))
             ->when($request->query('search'), fn ($q, $s) => $q->whereLike('fqdn', '%'.str_replace(['%', '_'], ['\%', '\_'], $s).'%'))
             ->latest();

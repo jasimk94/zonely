@@ -16,7 +16,7 @@ class TicketController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        return ApiResponse::ok(SupportTicket::visibleTo($request->user())->latest('last_reply_at')->paginate(25)->through(fn ($t) => new TicketResource($t)));
+        return ApiResponse::ok(SupportTicket::ownedBy($request->user())->latest('last_reply_at')->paginate(25)->through(fn ($t) => new TicketResource($t)));
     }
 
     public function store(Request $request): JsonResponse

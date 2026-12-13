@@ -8,6 +8,7 @@ use App\Http\Controllers\PaymentCallbackController;
 use App\Http\Controllers\PublicController;
 use App\Http\Controllers\PublicTempMailController;
 use App\Http\Controllers\Webmail;
+use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -188,6 +189,16 @@ Route::prefix('webmail')->name('webmail')->group(function () {
 | Admin panel (spec §3.3)
 |--------------------------------------------------------------------------
 */
+// Convenience address for the admin sign-in: the normal login page, then the admin panel.
+Route::get('/admin/login', function (Request $request) {
+    if ($request->user()) {
+        return redirect()->route($request->user()->hasPermission('admin.access') ? 'admin' : 'dashboard');
+    }
+    $request->session()->put('url.intended', route('admin'));
+
+    return redirect()->route('login');
+})->name('admin.login');
+
 Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admin')->name('admin')->group(function () {
     Route::get('/', [Admin\DashboardController::class, 'index']);
 

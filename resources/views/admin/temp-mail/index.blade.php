@@ -8,7 +8,7 @@
         <div class="card-header"><h2 class="card-title">Policy</h2></div>
         <div class="grid gap-4 p-6 sm:grid-cols-3">
             <label class="flex items-center gap-2 text-sm sm:col-span-3"><input type="hidden" name="guest_enabled" value="0"><input type="checkbox" name="guest_enabled" value="1" class="checkbox" @checked($policy['guest_enabled'])> Allow guests (no account) to create inboxes</label>
-            @foreach (['guest_lifetime_hours' => 'Guest inbox lifetime (h)', 'guest_max_per_ip' => 'Guest inboxes per IP', 'create_per_ip_per_hour' => 'Creates per IP / hour', 'create_per_account_per_hour' => 'Creates per account / hour', 'create_per_domain_per_minute' => 'Creates per domain / minute', 'max_message_bytes' => 'Max message size (bytes)', 'message_retention_hours' => 'Message retention (h)'] as $k => $l)
+            @foreach (['guest_lifetime_hours' => 'Guest inbox lifetime (h)', 'guest_max_per_ip' => 'Guest inboxes per IP', 'create_per_ip_per_hour' => 'Creates per IP / hour', 'create_per_account_per_hour' => 'Creates per account / hour', 'create_per_domain_per_minute' => 'Creates per domain / minute', 'max_message_bytes' => 'Max message size (bytes)', 'message_retention_hours' => 'Message retention (h)', 'purge_expired_after_days' => 'Delete expired inboxes after (days)'] as $k => $l)
                 <x-field :name="$k" :label="$l" type="number" :value="$policy[$k] ?? ''" required />
             @endforeach
         </div>

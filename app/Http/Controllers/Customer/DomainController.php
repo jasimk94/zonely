@@ -62,7 +62,7 @@ class DomainController extends Controller
     public function index(Request $request): View
     {
         $user = $request->user();
-        $domains = Subdomain::visibleTo($user)->with('domain')
+        $domains = Subdomain::ownedBy($user)->with('domain')
             ->when($request->query('q'), fn ($q, $s) => $q->whereLike('fqdn', '%'.addcslashes($s, '%_').'%'))
             ->when($request->query('status'), function ($q, $s) {
                 return $s === 'inactive' ? $q->where('status', '!=', 'active') : $q->where('status', $s);

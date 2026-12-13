@@ -34,7 +34,7 @@
                 <div class="grid gap-2 sm:grid-cols-2">
                     @foreach (['sandbox' => ['Sandbox', 'Testing with bKash test wallets'], 'live' => ['Live', 'Real customer payments']] as $v => [$t, $h])
                         <label class="flex cursor-pointer items-start gap-2 rounded-lg border border-slate-200 p-3 has-[:checked]:border-brand has-[:checked]:bg-slate-50">
-                            <input type="radio" name="mode" value="{{ $v }}" x-model="mode" class="mt-0.5">
+                            <input type="radio" name="mode" value="{{ $v }}" x-model="mode" @checked(old('mode', $bkash['mode']) === $v) class="mt-0.5">
                             <span><span class="block text-sm font-medium">{{ $t }}</span><span class="text-xs text-slate-500">{{ $h }}</span><span class="mt-1 block break-all font-mono text-[11px] text-slate-400">{{ $baseUrls[$v] }}</span></span>
                         </label>
                     @endforeach

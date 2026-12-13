@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Customer;
 
 use App\Exceptions\ServiceException;
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\Domain;
 use App\Models\Mailbox;
 use App\Services\Domains\DomainEligibilityService;
@@ -31,7 +32,7 @@ class MailAccountController extends Controller
         $user = $request->user();
 
         return view('customer.mail.index', [
-            'accounts' => Mailbox::visibleTo($user)->with('mailDomain.domain')
+            'accounts' => Mailbox::ownedBy($user)->with('mailDomain.domain')
                 ->when($request->query('q'), fn ($q, $s) => $q->whereLike('address', '%'.addcslashes($s, '%_').'%'))
                 ->latest()->paginate(20)->withQueryString(),
         ]);
@@ -74,7 +75,7 @@ class MailAccountController extends Controller
             'mailbox' => $mailbox,
             'yearlyPrice' => MailboxService::yearlyPrice($mailbox->mailDomain->domain),
             'balance' => $this->wallet->balance($request->user()),
-            'history' => \App\Models\AuditLog::where('target_type', 'Mailbox')->where('target_id', $mailbox->id)->latest('created_at')->limit(20)->get(),
+            'history' => AuditLog::where('target_type', 'Mailbox')->where('target_id', $mailbox->id)->latest('created_at')->limit(20)->get(),
         ]);
     }
 

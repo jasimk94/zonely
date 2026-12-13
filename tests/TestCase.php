@@ -3,6 +3,7 @@
 namespace Tests;
 
 use App\Models\Domain;
+use App\Models\Order;
 use App\Models\Plan;
 use App\Models\User;
 use App\Services\Dns\FakeDnsProvider;
@@ -24,6 +25,7 @@ abstract class TestCase extends BaseTestCase
         FakeDnsProvider::$failNext = false;
         Cache::flush();
         $this->withoutVite();
+        auth()->forgetGuards(); // the demo seeder signs the admin in while seeding
     }
 
     protected function admin(): User
@@ -48,7 +50,7 @@ abstract class TestCase extends BaseTestCase
 
             return;
         }
-        $order = \App\Models\Order::create([
+        $order = Order::create([
             'reference' => 'TEST'.uniqid(), 'user_id' => $user->id, 'plan_id' => $plan->id, 'kind' => 'new', 'interval' => 'monthly',
             'subtotal' => 0, 'total' => 0, 'currency' => 'BDT', 'price_snapshot' => ['test' => true], 'status' => 'paid', 'paid_at' => now(),
         ]);

@@ -12,6 +12,7 @@ use App\Models\Mailbox;
 use App\Models\TempInbox;
 use App\Services\Domains\DomainEligibilityService;
 use App\Services\Mail\MailboxService;
+use App\Services\MailProviders\MailProviderManager;
 use App\Services\TemporaryMail\TempInboxService;
 use App\Support\ApiResponse;
 use Illuminate\Http\JsonResponse;
@@ -38,7 +39,7 @@ class MailController extends Controller
 
     public function tempInboxes(Request $request): JsonResponse
     {
-        return ApiResponse::ok(TempInbox::visibleTo($request->user())->withCount('messages')->latest()->paginate(25)->through(fn ($i) => new TempInboxResource($i)));
+        return ApiResponse::ok(TempInbox::ownedBy($request->user())->withCount('messages')->latest()->paginate(25)->through(fn ($i) => new TempInboxResource($i)));
     }
 
     public function createTempInbox(Request $request): JsonResponse
@@ -85,7 +86,7 @@ class MailController extends Controller
 
     public function mailboxes(Request $request): JsonResponse
     {
-        return ApiResponse::ok(Mailbox::visibleTo($request->user())->latest()->paginate(25)->through(fn ($m) => new MailboxResource($m)));
+        return ApiResponse::ok(Mailbox::ownedBy($request->user())->latest()->paginate(25)->through(fn ($m) => new MailboxResource($m)));
     }
 
     public function createMailbox(Request $request): JsonResponse
@@ -102,7 +103,7 @@ class MailController extends Controller
         return ApiResponse::ok(array_filter([
             'mailbox' => new MailboxResource($mailbox),
             'password' => $password, // shown once; never stored by the platform
-            'connection' => $mailbox->type === 'mailbox' ? app(\App\Services\MailProviders\MailProviderManager::class)->for($mailbox->mailDomain->provider)->connectionDetails($mailbox) : null,
+            'connection' => $mailbox->type === 'mailbox' ? app(MailProviderManager::class)->for($mailbox->mailDomain->provider)->connectionDetails($mailbox) : null,
         ]), 201);
     }
 

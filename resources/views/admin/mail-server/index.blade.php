@@ -31,7 +31,7 @@
                 <tbody class="divide-y divide-slate-100">
                 @forelse ($mailDomains as $md)
                     <tr>
-                        <td data-label="Domain"><a href="{{ route('admin.domains.show', $md->domain_id) }}" class="font-medium text-brand hover:underline">{{ $md->domain?->name }}</a></td>
+                        <td data-label="Domain"><a href="{{ route('admin.domains.show', $md->domain) }}" class="font-medium text-brand hover:underline">{{ $md->domain?->name }}</a></td>
                         <td data-label="Cloudflare">
                             <x-badge :status="$md->routing_status === 'none' ? 'pending' : $md->routing_status">{{ ['active' => 'Receiving', 'pending' => 'Setting up', 'failed' => 'Failed', 'none' => 'Not set up'][$md->routing_status] ?? $md->routing_status }}</x-badge>
                             @if ($md->routing_error)<p class="mt-1 max-w-xs text-xs text-rose-700">{{ $md->routing_error }}</p>@endif

@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Customer;
 
+use App\Exceptions\ServiceException;
 use App\Http\Controllers\Controller;
 use App\Models\Invoice;
 use App\Models\Order;
@@ -11,6 +12,7 @@ use App\Services\Invoices\InvoiceService;
 use App\Services\Payments\CheckoutService;
 use App\Services\Plans\EntitlementService;
 use App\Services\Subscriptions\SubscriptionService;
+use App\Services\Wallet\WalletService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
@@ -50,7 +52,7 @@ class BillingController extends Controller
         $couponError = null;
         try {
             $quote = $this->checkout->quote($request->user(), $plan, $interval, $request->query('coupon'));
-        } catch (\App\Exceptions\ServiceException $e) {
+        } catch (ServiceException $e) {
             if ($e->field !== 'coupon') {
                 throw $e;
             }
@@ -72,7 +74,7 @@ class BillingController extends Controller
         $data = $request->validate(['interval' => 'required|in:monthly,yearly,free', 'coupon' => 'nullable|string|max:50', 'accept_terms' => 'accepted', 'method' => 'nullable|in:bkash,wallet']);
         if (($data['method'] ?? 'bkash') === 'wallet') {
             $quote = $this->checkout->quote($request->user(), $plan, $data['interval'], $data['coupon'] ?? null);
-            app(\App\Services\Wallet\WalletService::class)->assertCanAfford($request->user(), $quote['total']);
+            app(WalletService::class)->assertCanAfford($request->user(), $quote['total']);
         }
         $order = $this->checkout->createOrder($request->user(), $plan, $data['interval'], $data['coupon'] ?? null);
         if ($order->status === 'paid') {
@@ -136,7 +138,7 @@ class BillingController extends Controller
 
     public function invoices(Request $request): View
     {
-        return view('customer.billing.invoices', ['invoices' => Invoice::visibleTo($request->user())->latest('issued_at')->paginate(20)]);
+        return view('customer.billing.invoices', ['invoices' => Invoice::ownedBy($request->user())->latest('issued_at')->paginate(20)]);
     }
 
     public function invoice(Request $request, Invoice $invoice): View

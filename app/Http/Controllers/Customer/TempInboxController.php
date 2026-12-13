@@ -23,7 +23,7 @@ class TempInboxController extends Controller
     public function index(Request $request): View
     {
         return view('customer.mail.temp.index', [
-            'inboxes' => TempInbox::visibleTo($request->user())->withCount('messages')->latest()->paginate(20),
+            'inboxes' => TempInbox::ownedBy($request->user())->withCount('messages')->latest()->paginate(20),
         ]);
     }
 

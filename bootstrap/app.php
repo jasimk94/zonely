@@ -3,6 +3,7 @@
 use App\Exceptions\ProviderException;
 use App\Exceptions\ServiceException;
 use App\Http\Middleware\EnsureAccountActive;
+use App\Http\Middleware\EnsureApiEntitlement;
 use App\Http\Middleware\EnsurePermission;
 use App\Http\Middleware\ResolveBranding;
 use App\Http\Middleware\SecurityHeaders;
@@ -33,7 +34,9 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->append(SecurityHeaders::class);
         // Webmail has its own sign-in page.
         $middleware->redirectGuestsTo(fn ($request) => $request->is('webmail', 'webmail/*') ? route('webmail.login') : route('login'));
-        $middleware->alias(['permission' => EnsurePermission::class, 'api.entitled' => \App\Http\Middleware\EnsureApiEntitlement::class]);
+        $middleware->alias(['permission' => EnsurePermission::class, 'api.entitled' => EnsureApiEntitlement::class]);
+        // Signed-in users who open /login or /register go to their own area.
+        $middleware->redirectUsersTo(fn ($request) => $request->user()?->hasPermission('admin.access') ? route('admin') : route('dashboard'));
         $middleware->validateCsrfTokens(except: ['payments/callback/*']);
         $middleware->trustProxies(at: '*');
     })
