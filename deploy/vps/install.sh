@@ -76,7 +76,7 @@ mkdir -p "$APP_DIR"/storage/{app/public,app/private,framework/{cache/data,sessio
 CRED=/root/zonely-credentials.txt
 touch "$CRED"; chmod 600 "$CRED"
 getcred() { grep -E "^$1=" "$CRED" | cut -d= -f2- || true; }
-gen() { tr -dc 'A-Za-z0-9' </dev/urandom | head -c "${1:-32}"; }
+gen() { head -c 1024 /dev/urandom | LC_ALL=C tr -dc 'A-Za-z0-9' | cut -c1-"${1:-32}"; }
 
 log "3/10 PostgreSQL database"
 svc start postgresql >/dev/null 2>&1 || true
@@ -130,6 +130,7 @@ svc restart "php$PHP-fpm"
 
 log "8/10 Nginx site"
 sed "s|/var/www/zonely|$APP_DIR|g; s|server_name example.com www.example.com;|server_name $SERVER_NAMES;|" "$HERE/nginx-zonely.conf" > /etc/nginx/sites-available/zonely
+[ -s /proc/net/if_inet6 ] || sed -i '/listen \[::\]:80;/d' /etc/nginx/sites-available/zonely   # server without IPv6
 ln -sf /etc/nginx/sites-available/zonely /etc/nginx/sites-enabled/zonely
 rm -f /etc/nginx/sites-enabled/default
 nginx -t

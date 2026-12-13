@@ -11,6 +11,12 @@ Each domain has **two independent admin switches**: Subdomain ON/OFF and Mail ON
 
 ---
 
+## Deployment
+
+- **VPS (PostgreSQL + Redis, recommended):** [docs/DEPLOYMENT-VPS-POSTGRESQL.md](docs/DEPLOYMENT-VPS-POSTGRESQL.md), with the one-shot installer `deploy/vps/install.sh` (Nginx, PHP 8.3-FPM, PostgreSQL, Redis, Supervisor, cron, Let's Encrypt), plus `update.sh` and `backup.sh`.
+- **Shared hosting (Hostinger hPanel / cPanel, MySQL):** [docs/DEPLOYMENT-HOSTINGER-CPANEL.md](docs/DEPLOYMENT-HOSTINGER-CPANEL.md).
+- Build a release ZIP (vendor + compiled assets, no secrets): `deploy/make-release.sh`.
+
 ## 1. Architecture
 
 | Layer | Location | Notes |
