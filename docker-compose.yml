@@ -31,7 +31,7 @@ x-app: &app
     MAIL_HOST: mailpit
     MAIL_PORT: "1025"
     MAIL_FROM_ADDRESS: no-reply@zonely.local
-    CLOUDFLARE_DRIVER: fake        # no real DNS changes
+    CLOUDFLARE_DRIVER: cloudflare  # real Cloudflare (Admin → Cloudflare can switch to test mode)
     DNS_RESOLVER_DRIVER: fake
     BKASH_DRIVER: fake             # built-in payment simulator; set bkash + sandbox keys to test real bKash
   volumes:

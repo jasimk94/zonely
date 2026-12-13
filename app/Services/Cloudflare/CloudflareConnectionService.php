@@ -63,7 +63,7 @@ class CloudflareConnectionService
             $connection->update(['account_id' => $accountId]);
         }
         foreach ($zones as $z) {
-            CloudflareZone::updateOrCreate(
+            $real = CloudflareZone::updateOrCreate(
                 ['zone_id' => $z['id']],
                 [
                     'cloudflare_connection_id' => $connection->id,
@@ -74,10 +74,35 @@ class CloudflareConnectionService
                     'last_synced_at' => now(),
                 ]
             );
+            $this->replaceTestZones($real);
         }
         $this->audit->log('cloudflare.zones_synced', $connection, ['count' => count($zones)]);
 
         return count($zones);
+    }
+
+    /**
+     * Zones made in test mode ("local-…", with simulated nameservers) are replaced by the real zone of
+     * the same name: domains are re-linked and their mail setup runs again against the real zone.
+     */
+    public function replaceTestZones(CloudflareZone $real): void
+    {
+        if (str_starts_with($real->zone_id, 'local-')) {
+            return;
+        }
+        foreach (CloudflareZone::where('name', $real->name)->where('zone_id', 'like', 'local-%')->get() as $test) {
+            foreach (Domain::withTrashed()->where('cloudflare_zone_id', $test->id)->get() as $domain) {
+                $domain->forceFill(['cloudflare_zone_id' => $real->id])->save();
+                if ($real->status === 'active' && $domain->status === 'pending' && ! $domain->trashed()) {
+                    $domain->forceFill(['status' => 'active'])->save();
+                }
+                if (! $domain->trashed() && $domain->capabilities?->mail_enabled) {
+                    \App\Services\Mail\BuiltInMail::enableForDomain($domain->refresh());
+                }
+                $this->audit->log('cloudflare.test_zone_replaced', $domain, ['zone' => $real->name]);
+            }
+            $test->delete();
+        }
     }
 
     /** Fake-mode helper so local environments can register a zone without the API. */

@@ -99,4 +99,28 @@ class CloudflareController extends Controller
             ? "{$domain->name} added and active in Cloudflare."
             : "{$domain->name} added to Cloudflare. Set its nameservers at the registrar to: {$ns}");
     }
+
+    /** Real Cloudflare or test simulator; real mode syncs at once so real zones and nameservers replace test ones. */
+    public function mode(Request $request): RedirectResponse
+    {
+        $data = $request->validate(['mode' => 'required|in:real,test']);
+        \App\Services\Cloudflare\CloudflareSettings::setMode($data['mode']);
+        $this->audit->log('cloudflare.mode_changed', null, ['mode' => $data['mode']]);
+        if ($data['mode'] === 'test') {
+            return back()->with('warning', 'Test mode on: nothing is sent to Cloudflare.');
+        }
+        $synced = 0;
+        $errors = [];
+        foreach (CloudflareConnection::all() as $connection) {
+            try {
+                [$zones] = $this->service->syncAndImport($connection, $request->user());
+                $synced += $zones;
+            } catch (\App\Exceptions\ProviderException $e) {
+                $connection->update(['last_error' => $e->safeMessage]);
+                $errors[] = $connection->name.': '.$e->safeMessage;
+            }
+        }
+
+        return back()->with($errors ? 'warning' : 'success', 'Real Cloudflare mode on. '.$synced.' zone(s) loaded from Cloudflare with their real nameservers.'.($errors ? ' Problems: '.implode(' ', $errors) : ''));
+    }
 }

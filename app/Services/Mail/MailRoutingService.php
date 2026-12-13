@@ -33,8 +33,8 @@ class MailRoutingService
             return $this->fail($mailDomain, 'The Cloudflare zone is not active yet (nameservers not changed at the registrar).');
         }
 
-        if (config('services.cloudflare.driver') === 'fake') {
-            // Test mode: no Cloudflare calls; behave as if routing were set up.
+        if (config('services.cloudflare.driver') === 'fake' || str_starts_with((string) $zone->zone_id, 'local-')) {
+            // Test mode (or a test zone): no Cloudflare calls; behave as if routing were set up.
             $this->rememberWorker($zone->connection, 'fake');
 
             return $this->succeed($mailDomain);

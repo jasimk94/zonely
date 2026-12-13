@@ -248,6 +248,7 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
     Route::middleware('permission:cloudflare.manage')->controller(Admin\CloudflareController::class)->prefix('cloudflare')->name('.cloudflare')->group(function () {
         Route::get('/', 'index');
         Route::post('/', 'store')->name('.store');
+        Route::put('/mode', 'mode')->middleware('throttle:sensitive')->name('.mode');
         Route::post('/{connection}/verify', 'verify')->name('.verify');
         Route::post('/{connection}/sync', 'sync')->name('.sync');
         Route::post('/{connection}/zones', 'addZone')->name('.zones.store');

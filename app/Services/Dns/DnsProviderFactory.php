@@ -12,6 +12,11 @@ class DnsProviderFactory
 {
     public function forZone(CloudflareZone $zone): DnsProvider
     {
+        // A zone made in test mode ("local-…") is not in any Cloudflare account: keep it simulated.
+        if (str_starts_with((string) $zone->zone_id, 'local-')) {
+            return app(FakeDnsProvider::class);
+        }
+
         return $this->forConnection($zone->connection);
     }
 

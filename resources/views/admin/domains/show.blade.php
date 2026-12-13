@@ -33,6 +33,9 @@
     <div class="grid gap-6 p-6 lg:grid-cols-2">
         <div>
             <h3 class="mb-2 text-sm font-semibold">Nameservers to set at the registrar</h3>
+            @if ($domain->zone && (config('services.cloudflare.driver') === 'fake' || str_starts_with((string) $domain->zone->zone_id, 'local-')))
+                <p class="mb-2 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900">These are <strong>test-mode</strong> nameservers, not your real Cloudflare ones. Switch to Real on the <a href="{{ route('admin.cloudflare') }}" class="underline">Cloudflare page</a>, then click “Test domain”: the real zone and its nameservers replace these.</p>
+            @endif
             @if ($ns)
                 <ul class="space-y-1.5">@foreach ($ns as $n)<li class="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 font-mono text-sm" x-data="{ c: false }"><span>{{ $n }}</span><button type="button" class="text-xs text-brand" @click="navigator.clipboard.writeText('{{ $n }}'); c = true; setTimeout(() => c = false, 1500)" x-text="c ? 'Copied' : 'Copy'">Copy</button></li>@endforeach</ul>
                 <p class="mt-2 text-xs text-slate-500">{{ $domain->zone?->isActive() ? 'The zone is active: these nameservers are in use.' : 'Cloudflare activates the zone once these are set at the registrar (can take up to 24 hours). Click “Test domain” to check.' }} Editing DNS records here never changes the registrar's nameservers.</p>

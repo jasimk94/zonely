@@ -75,6 +75,9 @@ class Background
         $out = [];
         $service = app(CloudflareConnectionService::class);
         foreach (CloudflareConnection::where('status', '!=', 'disabled')->get() as $connection) {
+            if (config('services.cloudflare.driver') !== 'fake' && str_starts_with((string) $connection->api_token, 'local-')) {
+                continue; // demo connection from the seeder: no real token
+            }
             try {
                 [$zones, $imported] = $service->syncAndImport($connection);
                 $out[] = "{$connection->name}: {$zones} zone(s), {$imported} new domain(s)";

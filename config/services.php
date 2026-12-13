@@ -37,7 +37,7 @@ return [
 
     'cloudflare' => [
         // cloudflare = real API; fake = in-memory provider for local development and tests
-        'driver' => env('CLOUDFLARE_DRIVER', 'fake'),
+        'driver' => env('CLOUDFLARE_DRIVER', 'cloudflare'),
         'base_url' => env('CLOUDFLARE_BASE_URL', 'https://api.cloudflare.com/client/v4'),
         'timeout' => 20,
     ],

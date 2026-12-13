@@ -35,7 +35,9 @@ class CloudflareDomainManager
      */
     public function ensureZone(CloudflareConnection $connection, string $name, ?User $actor = null): CloudflareZone
     {
-        if ($local = CloudflareZone::where('name', $name)->first()) {
+        $local = CloudflareZone::where('name', $name)->first();
+        // In real mode a zone left over from test mode ("local-…") is replaced by the real one.
+        if ($local && ! (CloudflareSettings::isReal() && str_starts_with($local->zone_id, 'local-'))) {
             return $local;
         }
         if (config('services.cloudflare.driver') === 'fake') {
@@ -70,6 +72,7 @@ class CloudflareDomainManager
             'last_synced_at' => now(),
         ]);
         $this->audit->log($created ? 'cloudflare.zone_created' : 'cloudflare.zone_linked', $zone, ['zone' => $zone->name, 'name_servers' => $zone->name_servers], $actor);
+        $this->connections->replaceTestZones($zone);
 
         return $zone;
     }

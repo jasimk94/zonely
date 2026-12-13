@@ -2,7 +2,22 @@
 @section('title', 'Cloudflare')
 @section('content')
 <x-page-header title="Cloudflare" eyebrow="Domains & DNS" subtitle="Connect once with an API token. Every domain in your Cloudflare account is then listed automatically in Domain inventory, and DNS and mail records are created for you." />
-@if ($fake)<div class="mb-6 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800">Test mode (CLOUDFLARE_DRIVER=fake): no real Cloudflare calls are made. Add test zones below to try the flow.</div>@endif
+<form method="POST" action="{{ route('admin.cloudflare.mode') }}" class="mb-6 flex flex-col gap-3 rounded-lg border px-4 py-3 text-sm sm:flex-row sm:items-center {{ $fake ? 'border-amber-300 bg-amber-50 text-amber-900' : 'border-emerald-200 bg-emerald-50 text-emerald-900' }}">
+    @csrf @method('PUT')
+    <p class="flex-1">
+        @if ($fake)
+            <strong>Test mode:</strong> nothing is sent to Cloudflare. Zones, nameservers (ada/bob.ns.cloudflare.com) and mail setup are simulated. Switch to <strong>Real</strong> to work with your Cloudflare account; test zones are then replaced by the real zones of the same name.
+        @else
+            <strong>Real mode:</strong> zones, nameservers, DNS and mail routing come from and go to your Cloudflare account.
+        @endif
+    </p>
+    <input type="hidden" name="mode" value="{{ $fake ? 'real' : 'test' }}">
+    @if ($fake)
+        <button class="btn-primary">Switch to Real Cloudflare</button>
+    @else
+        <button class="btn-ghost btn-sm" data-confirm="Switch to test mode? Nothing will be sent to Cloudflare until you switch back.">Use test mode</button>
+    @endif
+</form>
 <div class="grid gap-6 lg:grid-cols-3">
     <div class="space-y-6 lg:col-span-2">
         @forelse ($connections as $c)

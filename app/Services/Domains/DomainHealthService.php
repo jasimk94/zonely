@@ -30,7 +30,20 @@ class DomainHealthService
         $checks = [];
         $zone = $domain->zone;
         $real = config('services.cloudflare.driver') !== 'fake';
-        $client = $zone && $real ? $this->factory->client($zone->connection) : null;
+        // A zone left over from test mode has simulated nameservers: in real mode replace it with the
+        // real Cloudflare zone of the same name (found, or created in the account).
+        if ($zone && $real && str_starts_with((string) $zone->zone_id, 'local-') && $zone->connection && ! str_starts_with((string) $zone->connection->api_token, 'local-')) {
+            try {
+                app(\App\Services\Cloudflare\CloudflareDomainManager::class)->ensureZone($zone->connection, $domain->name);
+                $domain->refresh()->load(['capabilities', 'zone.connection', 'mailDomain.provider']);
+                $zone = $domain->zone;
+                $checks[] = $this->check('Cloudflare zone', 'info', 'The test-mode zone was replaced by the real Cloudflare zone; the nameservers below are the real ones.');
+            } catch (ProviderException $e) {
+                $checks[] = $this->check('Cloudflare API', 'fail', 'Could not load the real zone: '.$e->safeMessage);
+            }
+        }
+        $testZone = $zone && (! $real || str_starts_with((string) $zone->zone_id, 'local-'));
+        $client = $zone && ! $testZone ? $this->factory->client($zone->connection) : null;
 
         // 1. Cloudflare zone
         if (! $zone) {
@@ -48,7 +61,7 @@ class DomainHealthService
                 }
             }
             if ($zone->isActive()) {
-                $checks[] = $this->check('Cloudflare zone', 'ok', 'Active in Cloudflare'.($real ? '' : ' (test mode)').'.');
+                $checks[] = $this->check('Cloudflare zone', 'ok', 'Active in Cloudflare'.($testZone ? ' (test mode: simulated)' : '').'.');
                 if ($domain->status === 'pending') {
                     $domain->update(['status' => 'active', 'dns_status' => 'active']);
                 }
@@ -59,14 +72,20 @@ class DomainHealthService
             // 2. Nameservers
             $assigned = array_map('strtolower', (array) $zone->name_servers);
             $live = $this->resolver->lookup($domain->name, 'NS');
-            if (! $assigned) {
+            if ($testZone) {
+                $checks[] = $this->check('Nameservers', 'fail', 'These nameservers ('.implode(', ', $assigned).') are simulated by test mode and are NOT your real Cloudflare nameservers'
+                    .($live ? '. The internet sees: '.implode(', ', $live) : '').'. Go to Admin → Cloudflare → “Switch to Real Cloudflare”, then run this test again to see the real ones.');
+            } elseif (! $assigned) {
                 $checks[] = $this->check('Nameservers', 'warn', 'Cloudflare has not reported nameservers yet. Click “Sync domains now” on the Cloudflare page.');
             } elseif (! $live) {
                 $checks[] = $this->check('Nameservers', $zone->isActive() ? 'ok' : 'warn', 'Set at your registrar: '.implode(', ', $assigned).'. (No public NS answer could be read from this server.)');
             } elseif (! array_diff($assigned, $live)) {
                 $checks[] = $this->check('Nameservers', 'ok', 'The internet sees Cloudflare’s nameservers: '.implode(', ', $live).'.');
             } else {
-                $checks[] = $this->check('Nameservers', 'fail', 'The internet still sees '.implode(', ', $live).'. Change them at your registrar to: '.implode(', ', $assigned).'. It can take up to 24 hours.');
+                $checks[] = $this->check('Nameservers', 'fail', 'The internet sees '.implode(', ', $live).' but Cloudflare assigned '.implode(', ', $assigned).'. '
+                    .(collect($live)->every(fn ($n) => str_ends_with($n, '.ns.cloudflare.com'))
+                        ? 'Those are Cloudflare nameservers of a different Cloudflare account (or an older zone). Either set the two shown here at your registrar, or connect the API token of the account that owns those nameservers.'
+                        : 'Change them at your registrar to the two shown here.').' Changes can take up to 24 hours.');
             }
         }
 

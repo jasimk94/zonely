@@ -55,6 +55,7 @@ class AppServiceProvider extends ServiceProvider
 
         // bKash credentials from Admin → Payments → bKash replace the .env values when turned on.
         BkashSettings::apply();
+        \App\Services\Cloudflare\CloudflareSettings::apply();
 
         // Admin-managed temporary mail policy overrides config defaults.
         rescue(function () {
