@@ -17,7 +17,7 @@ class CloudflareController extends Controller
     public function index(): View
     {
         return view('admin.cloudflare.index', [
-            'connections' => CloudflareConnection::with(['zones' => fn ($q) => $q->withCount('domains')->orderBy('name')])->latest()->get(),
+            'connections' => CloudflareConnection::with(['zones' => fn ($q) => $q->with('domains:id,cloudflare_zone_id,name,public_id,status')->orderBy('name')])->latest()->get(),
             'fake' => config('services.cloudflare.driver') === 'fake',
         ]);
     }
@@ -25,15 +25,15 @@ class CloudflareController extends Controller
     public function store(Request $request): RedirectResponse
     {
         $data = $request->validate([
-            'name' => 'required|string|max:80',
-            'account_id' => 'nullable|string|max:64|alpha_num',
+            'name' => 'nullable|string|max:80',
             'api_token' => 'required|string|min:20|max:200',
         ]);
-        $connection = CloudflareConnection::create($data + ['type' => 'platform', 'auth_type' => 'api_token']);
-        $this->audit->log('cloudflare.connection_created', $connection, ['name' => $data['name']]);
-        $ok = $this->service->verify($connection);
+        [$connection, $ok, $zones, $imported] = $this->service->connect($data['api_token'], $data['name'] ?? null, $request->user());
+        if (! $ok) {
+            return back()->with('warning', 'Saved, but Cloudflare did not accept the token: '.$connection->last_error.' Check the token and click Verify.');
+        }
 
-        return back()->with($ok ? 'success' : 'warning', $ok ? 'Connection verified. Sync zones to discover domains.' : 'Saved, but the token could not be verified: '.$connection->last_error);
+        return redirect()->route('admin.domains')->with('success', "Cloudflare connected. {$zones} zone(s) found, {$imported} new domain(s) listed. Turn on Domain or Mail service for the ones you want to sell.");
     }
 
     public function verify(CloudflareConnection $connection): RedirectResponse
@@ -45,9 +45,9 @@ class CloudflareController extends Controller
 
     public function sync(CloudflareConnection $connection): RedirectResponse
     {
-        $count = $this->service->syncZones($connection);
+        [$zones, $imported] = $this->service->syncAndImport($connection, request()->user());
 
-        return back()->with('success', "{$count} zone(s) synced.");
+        return back()->with('success', "{$zones} zone(s) synced, {$imported} new domain(s) listed.");
     }
 
     public function addZone(Request $request, CloudflareConnection $connection): RedirectResponse
@@ -55,6 +55,7 @@ class CloudflareController extends Controller
         abort_unless(config('services.cloudflare.driver') === 'fake', 404);
         $data = $request->validate(['name' => 'required|string|max:253']);
         $this->service->addLocalZone($connection, app(\App\Services\Domains\DomainNameNormalizer::class)->domain($data['name']));
+        $this->service->importDomains($connection, $request->user());
 
         return back()->with('success', 'Local zone added (fake DNS mode).');
     }

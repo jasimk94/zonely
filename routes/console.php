@@ -114,3 +114,20 @@ Artisan::command('app:create-admin {email} {--name=Administrator} {--password=}'
 if (env('QUEUE_WORK_FROM_SCHEDULER', false)) {
     Schedule::command('queue:work --stop-when-empty --max-time=50 --tries=5 --sleep=1')->everyMinute()->withoutOverlapping(5);
 }
+
+/*
+| Keep the admin domain list in step with Cloudflare: new zones added in the Cloudflare
+| account are listed automatically (services stay OFF until the admin enables them).
+*/
+Artisan::command('cloudflare:sync', function (\App\Services\Cloudflare\CloudflareConnectionService $service) {
+    foreach (\App\Models\CloudflareConnection::where('status', 'active')->get() as $connection) {
+        try {
+            [$zones, $imported] = $service->syncAndImport($connection);
+            $this->line("{$connection->name}: {$zones} zone(s), {$imported} new domain(s)");
+        } catch (\App\Exceptions\ProviderException $e) {
+            $connection->update(['last_error' => $e->safeMessage]);
+            $this->error("{$connection->name}: {$e->safeMessage}");
+        }
+    }
+})->purpose('Sync Cloudflare zones and list new ones as domains');
+Schedule::command('cloudflare:sync')->hourly()->withoutOverlapping();
