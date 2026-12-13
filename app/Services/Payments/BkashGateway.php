@@ -82,7 +82,7 @@ class BkashGateway implements PaymentGateway
 
     private function token(): string
     {
-        return Cache::remember('bkash:id_token', 3000, function () {
+        return Cache::remember($this->tokenKey(), 3000, function () {
             try {
                 $res = Http::baseUrl($this->config['base_url'])->timeout($this->config['timeout'])->acceptJson()
                     ->withHeaders(['username' => $this->config['username'], 'password' => $this->config['password']])
@@ -100,6 +100,19 @@ class BkashGateway implements PaymentGateway
         });
     }
 
+    /** Token cache key per credential set, so changing credentials in the admin panel takes effect at once. */
+    private function tokenKey(): string
+    {
+        return 'bkash:id_token:'.substr(hash('sha256', ($this->config['base_url'] ?? '').'|'.($this->config['app_key'] ?? '').'|'.($this->config['username'] ?? '')), 0, 16);
+    }
+
+    /** Admin "Test connection": asks bKash for a fresh token with the current credentials. */
+    public function testConnection(): void
+    {
+        Cache::forget($this->tokenKey());
+        $this->token();
+    }
+
     private function post(string $pathKey, array $body): array
     {
         try {
@@ -110,7 +123,7 @@ class BkashGateway implements PaymentGateway
             throw new ProviderException('bkash', 'bKash is unreachable. Please try again.', true, null, $e);
         }
         if ($res->status() === 401) {
-            Cache::forget('bkash:id_token');
+            Cache::forget($this->tokenKey());
         }
         if (! $res->successful()) {
             throw new ProviderException('bkash', 'bKash returned an error. Please try again.', $res->status() >= 500, $res->status());

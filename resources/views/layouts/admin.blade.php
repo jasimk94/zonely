@@ -11,7 +11,7 @@
         'Mail' => [['admin.mail-providers', 'Mail providers', 'mail.manage'], ['admin.temp-mail', 'Temporary mail policy', 'mail.manage']],
         'Billing' => [['admin.plans', 'Plans & limits', 'plans.manage'], ['admin.coupons', 'Coupons', 'plans.manage'], ['admin.subscriptions', 'Subscriptions', 'billing.manage'], ['admin.orders', 'Orders', 'billing.manage'], ['admin.payments', 'Payments & reconciliation', 'billing.manage'], ['admin.payment-events', 'bKash events', 'billing.manage'], ['admin.invoices', 'Invoices', 'billing.manage']],
         'Trust & support' => [['admin.abuse', 'Abuse reports', 'abuse.manage'], ['admin.support', 'Support tickets', 'support.manage'], ['admin.live-chat', 'Live chat', 'support.manage'], ['admin.live-chat.settings', 'WhatsApp & Live Chat', 'support.manage']],
-        'System' => [['admin.settings', 'Settings & tax', 'settings.manage'], ['admin.templates', 'Notification templates', 'settings.manage'], ['admin.smtp', 'SMTP server', 'settings.manage'], ['admin.api', 'API settings', 'settings.manage'], ['admin.staff', 'Roles & staff', 'settings.manage'], ['admin.audit', 'Audit trail', 'audit.view'], ['admin.logs', 'System log', 'audit.view']],
+        'System' => [['admin.settings', 'Settings & tax', 'settings.manage'], ['admin.templates', 'Notification templates', 'settings.manage'], ['admin.smtp', 'SMTP server', 'settings.manage'], ['admin.bkash', 'bKash payment API', 'settings.manage'], ['admin.api', 'API settings', 'settings.manage'], ['admin.staff', 'Roles & staff', 'settings.manage'], ['admin.audit', 'Audit trail', 'audit.view'], ['admin.logs', 'System log', 'audit.view']],
     ];
 @endphp
 <div x-show="sidebar" x-cloak @click="sidebar=false" class="fixed inset-0 z-40 bg-slate-900/40 lg:hidden"></div>

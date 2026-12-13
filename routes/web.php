@@ -304,6 +304,9 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::get('/smtp', [Admin\SmtpController::class, 'index'])->name('.smtp');
         Route::put('/smtp', [Admin\SmtpController::class, 'update'])->name('.smtp.update');
         Route::post('/smtp/test', [Admin\SmtpController::class, 'test'])->middleware('throttle:6,1')->name('.smtp.test');
+        Route::get('/bkash', [Admin\BkashController::class, 'index'])->name('.bkash');
+        Route::put('/bkash', [Admin\BkashController::class, 'update'])->middleware('throttle:sensitive')->name('.bkash.update');
+        Route::post('/bkash/test', [Admin\BkashController::class, 'test'])->middleware('throttle:6,1')->name('.bkash.test');
         Route::get('/staff', [Admin\SettingsController::class, 'staff'])->name('.staff');
         Route::put('/roles/{role}', [Admin\SettingsController::class, 'updateRole'])->name('.roles.update');
     });

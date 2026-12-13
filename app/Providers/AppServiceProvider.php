@@ -42,6 +42,9 @@ class AppServiceProvider extends ServiceProvider
         // Admin SMTP server (Admin → Settings → SMTP) becomes the default mailer when enabled.
         \App\Services\Mail\SmtpSettings::apply();
 
+        // bKash credentials from Admin → Payments → bKash replace the .env values when turned on.
+        \App\Services\Payments\BkashSettings::apply();
+
         // Admin-managed temporary mail policy overrides config defaults.
         rescue(function () {
             if ($policy = \App\Models\Setting::get('temp_mail_policy')) {
