@@ -178,6 +178,34 @@ class SubdomainService
         return true;
     }
 
+    /**
+     * Where a new name under this domain points when the customer gives no target:
+     * the domain's own default → the platform default (SUBDOMAIN_DEFAULT_TARGET) → this site's
+     * public host → the parent domain itself (a CNAME Cloudflare always accepts). The customer can
+     * change it at any time in the DNS tab or by using their own nameservers.
+     *
+     * @return array{0:string,1:string}
+     */
+    public static function defaultTarget(Domain $domain): array
+    {
+        if ($domain->subdomain_default_target) {
+            return [$domain->subdomain_record_type ?: 'CNAME', $domain->subdomain_default_target];
+        }
+        $platform = trim((string) config('platform.subdomain.default_target'));
+        if ($platform !== '') {
+            return [filter_var($platform, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4) ? 'A' : (filter_var($platform, FILTER_VALIDATE_IP) ? 'AAAA' : 'CNAME'), $platform];
+        }
+        $site = \App\Services\Mail\BuiltInMail::inboundUrl();
+        if (\App\Services\Mail\BuiltInMail::isPublicUrl($site)) {
+            $host = strtolower((string) parse_url($site, PHP_URL_HOST));
+            if ($host !== $domain->name && ! str_ends_with($host, '.'.$domain->name)) {
+                return ['CNAME', $host];
+            }
+        }
+
+        return ['CNAME', $domain->name];
+    }
+
     /** @return array{0:string,1:string,2:bool} */
     private function resolveTarget(User $user, Domain $domain, ?string $recordType, ?string $target, string $fqdn, bool $forUpdate = false): array
     {
@@ -188,11 +216,9 @@ class SubdomainService
             if ($forUpdate) {
                 throw ServiceException::make('target_required', 'Enter a target.', 'target');
             }
-            if (! $domain->subdomain_default_target) {
-                throw ServiceException::make('no_routing_profile', 'This domain has no default routing target configured.', 'domain', 409);
-            }
+            [$type, $value] = self::defaultTarget($domain);
 
-            return [$domain->subdomain_record_type, $domain->subdomain_default_target, (bool) $domain->subdomain_proxied];
+            return [$type, $value, (bool) $domain->subdomain_proxied];
         }
 
         if (! $customAllowed) {

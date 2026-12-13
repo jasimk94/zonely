@@ -44,7 +44,8 @@ class DomainCapabilityTest extends TestCase
     {
         $user = $this->customer('starter');
 
-        $this->actingAs($user)->get('/dashboard/domains/create')
+        $this->actingAs($user)->get('/dashboard/domains/create')->assertRedirect(route('dashboard.domains.search')); // search first
+        $this->actingAs($user)->get('/dashboard/domains/search?q=shop')
             ->assertOk()->assertSee('alpha.example.com')->assertSee('gamma.example.com')
             ->assertDontSee('beta.example.com')->assertDontSee('old.example.com');
 

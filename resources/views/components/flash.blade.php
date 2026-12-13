@@ -7,6 +7,9 @@
 @if (session('warning'))
     <div class="mb-5 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800" role="status">{{ session('warning') }}</div>
 @endif
+@if (session('info'))
+    <div class="mb-5 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-800" role="status">{{ session('info') }}</div>
+@endif
 @if ($errors->any())
     <div class="mb-5 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800" role="alert">
         @if ($errors->count() === 1)

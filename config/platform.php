@@ -23,6 +23,9 @@ return [
         'allowed_record_types' => ['A', 'AAAA', 'CNAME'],
         'customer_dns_record_types' => ['A', 'AAAA', 'CNAME', 'TXT', 'MX'],
         'max_provision_attempts' => 5,
+        // Where a new customer name points when its domain has no default target of its own
+        // (CNAME host or IP). Empty: the site's public host, otherwise the parent domain itself.
+        'default_target' => env('SUBDOMAIN_DEFAULT_TARGET', ''),
     ],
 
     'temp_mail' => [

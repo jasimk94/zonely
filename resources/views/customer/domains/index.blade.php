@@ -2,7 +2,7 @@
 @section('title', 'My Domain')
 @section('content')
 <x-page-header title="My Domain" eyebrow="Domain" subtitle="All domains registered on your account.">
-    <x-slot:actions><a href="{{ route('dashboard.domains.search') }}" class="btn-secondary">Search</a><a href="{{ route('dashboard.domains.create') }}" class="btn-primary">Create Domain</a></x-slot:actions>
+    <x-slot:actions><a href="{{ route('dashboard.domains.search') }}" class="btn-primary">Search &amp; register</a></x-slot:actions>
 </x-page-header>
 
 <div class="card">

@@ -24,7 +24,7 @@ class SeparateProductsTest extends TestCase
     public function test_customer_without_paid_plan_can_open_both_purchase_pages(): void
     {
         $user = $this->customer('free');
-        $this->actingAs($user)->get('/dashboard/domains/create')->assertOk()->assertDontSee('Your plan does not include');
+        $this->actingAs($user)->get('/dashboard/domains/search?q=shop')->assertOk()->assertSee('Register')->assertDontSee('Your plan does not include');
         $this->actingAs($user)->get('/dashboard/mail/create')->assertOk()->assertDontSee('Your plan does not include');
     }
 }

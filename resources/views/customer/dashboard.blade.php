@@ -3,7 +3,7 @@
 @section('content')
 <x-page-header title="Welcome back, {{ strtok(auth()->user()->name, ' ') }}" :subtitle="'Plan: '.($plan?->name ?? 'None').($subscription?->current_period_end ? ' · renews '.$subscription->current_period_end->toFormattedDateString() : '')">
     <x-slot:actions>
-        <a href="{{ route('dashboard.domains.create') }}" class="btn-primary">Create Domain</a>
+        <a href="{{ route('dashboard.domains.search') }}" class="btn-primary">Search &amp; register</a>
         <a href="{{ route('dashboard.mail.create') }}" class="btn-secondary">Create Mail</a>
     </x-slot:actions>
 </x-page-header>

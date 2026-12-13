@@ -10,8 +10,7 @@
             ['dashboard.account.notifications', 'Notifications'.($unread ? " ($unread)" : ''), 'M15 17h5l-1.4-1.4A2 2 0 0118 14.2V11a6 6 0 10-12 0v3.2c0 .5-.2 1-.6 1.4L4 17h5m6 0a3 3 0 11-6 0'],
         ],
         'Domain' => [
-            ['dashboard.domains.search', 'Domain', 'M21 21l-4.3-4.3M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z'],
-            ['dashboard.domains.create', 'Create Domain', 'M12 4v16m8-8H4'],
+            ['dashboard.domains.search', 'Search & register', 'M21 21l-4.3-4.3M17 10.5a6.5 6.5 0 11-13 0 6.5 6.5 0 0113 0z'],
             ['dashboard.domains', 'My Domain', 'M12 21a9 9 0 100-18 9 9 0 000 18zM3.6 9h16.8M3.6 15h16.8M12 3a15 15 0 010 18M12 3a15 15 0 000 18'],
         ],
         'Mail' => [

@@ -75,9 +75,14 @@ class DomainController extends Controller
         ]);
     }
 
-    public function create(Request $request): View
+    public function create(Request $request): View|RedirectResponse
     {
         $user = $request->user();
+        // Search first: the name must be checked for availability before the registration form.
+        if (! $request->filled('label') || ! $request->filled('domain')) {
+            return redirect()->route('dashboard.domains.search', array_filter(['q' => $request->query('label')]))
+                ->with('info', 'Search for the name you want first, then click Register on an available result.');
+        }
 
         $available = $this->eligibility->subdomainDomains($user)->load('capabilities');
 

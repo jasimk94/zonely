@@ -97,7 +97,7 @@ class DomainHealthService
             $target = $domain->subdomain_default_target;
             $checks[] = $this->check('Domain service', $failed ? 'warn' : 'ok',
                 "ON. {$active} active name(s)".($failed ? ", {$failed} failed (open them to retry)" : '').'. '
-                .($target ? "New names point to {$target} ({$domain->subdomain_record_type})." : 'No default target: customers enter their own.'));
+                .'New names point to '.implode(' ', \App\Services\Subdomains\SubdomainService::defaultTarget($domain)).($target ? '.' : ' (automatic default; set your own in Settings).'));
         } else {
             $checks[] = $this->check('Domain service', 'info', 'OFF. Turn it on in Settings to sell names under this domain.');
         }
