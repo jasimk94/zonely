@@ -134,6 +134,27 @@ Artisan::command('cloudflare:sync', function () {
 })->purpose('Sync Cloudflare zones, list new ones as domains and finish any pending mail setup');
 Schedule::command('cloudflare:sync')->everyFifteenMinutes()->withoutOverlapping();
 
+// Diagnose the Cloudflare token: real permission checks (incl. a test DNS write) and recent failures.
+Artisan::command('cloudflare:diagnose', function () {
+    $this->line('Mode: '.(config('services.cloudflare.driver') === 'fake' ? 'TEST (simulated)' : 'REAL'));
+    foreach (\App\Models\CloudflareConnection::all() as $c) {
+        $zone = $c->zones()->where('zone_id', 'not like', 'local-%')->orderBy('name')->first();
+        $this->info("Connection {$c->name} (status {$c->status}, account ".($c->account_id ?: 'unknown').', zone tested: '.($zone?->name ?? 'none').')');
+        $client = app(\App\Services\Dns\DnsProviderFactory::class)->client($c);
+        foreach ($client->checkPermissions($zone?->zone_id, $zone?->name) as $r) {
+            $this->line(($r['ok'] ? '  OK   ' : '  FAIL ').$r['permission'].' — '.$r['detail']);
+        }
+    }
+    $this->info('Failed customer domains:');
+    foreach (\App\Models\Subdomain::where('status', 'failed')->with('domain.zone')->limit(20)->get() as $s) {
+        $this->line("  {$s->fqdn} (zone ".($s->domain?->zone?->name ?? 'none').'): '.$s->last_error);
+    }
+    $this->info('Failed mail domains:');
+    foreach (\App\Models\MailDomain::where('routing_status', 'failed')->with('domain')->limit(20)->get() as $m) {
+        $this->line('  '.($m->domain?->name ?? '?').': '.$m->routing_error);
+    }
+})->purpose('Check the Cloudflare token permissions and list failed setups');
+
 // Pull mode: fetch mail the Cloudflare Worker stored in Workers KV (works without a public URL).
 Artisan::command('mail:pull', function () {
     $this->info('Delivered '.\App\Services\Mail\BuiltInMail::pull().' message(s) from Cloudflare.');

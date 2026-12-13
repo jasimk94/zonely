@@ -214,26 +214,44 @@ class CloudflareClient
      *
      * @return list<array{permission:string,ok:bool,detail:string}>
      */
-    public function checkPermissions(?string $zoneId): array
+    public function checkPermissions(?string $zoneId, ?string $zoneName = null): array
     {
-        $probe = function (string $permission, string $path) {
+        $fail = fn (string $permission, ProviderException $e) => ['permission' => $permission, 'ok' => false,
+            'detail' => (in_array($e->httpStatus, [401, 403], true) ? 'Missing — ' : '').$e->getMessage()];
+        $probe = function (string $permission, string $path) use ($fail) {
             try {
                 $this->get($path);
 
-                return ['permission' => $permission, 'ok' => true, 'detail' => 'Allowed'];
+                return ['permission' => $permission, 'ok' => true, 'detail' => 'Allowed (read)'];
             } catch (ProviderException $e) {
-                return ['permission' => $permission, 'ok' => false, 'detail' => in_array($e->httpStatus, [401, 403], true) ? 'Missing' : $e->safeMessage];
+                return $fail($permission, $e);
             }
         };
-        $out = [$probe('Zone → Zone (read)', '/zones')];
+        try {
+            $verify = $this->verifyToken();
+            $out = [['permission' => 'Token', 'ok' => ($verify['status'] ?? null) === 'active', 'detail' => 'Status: '.($verify['status'] ?? 'unknown')]];
+        } catch (ProviderException $e) {
+            $out = [$fail('Token', $e)];
+        }
+        $out[] = $probe('Zone → Zone (read)', '/zones');
         if ($zoneId) {
-            $out[] = $probe('Zone → DNS → Edit', "/zones/{$zoneId}/dns_records");
-            $out[] = $probe('Zone → Zone Settings → Edit (Email Routing on/off)', "/zones/{$zoneId}/email/routing");
-            $out[] = $probe('Zone → Email Routing Rules → Edit', "/zones/{$zoneId}/email/routing/rules");
+            $out[] = $probe('Zone → Zone (this zone)', "/zones/{$zoneId}");
+            // Real write test: create and remove a clearly named TXT record.
+            try {
+                $rec = $this->createDnsRecord($zoneId, ['type' => 'TXT', 'name' => '_zonely-permission-test'.($zoneName ? '.'.$zoneName : ''), 'content' => 'zonely permission test, safe to delete', 'ttl' => 60, 'comment' => 'zonely permission test']);
+                if (! empty($rec['id'])) {
+                    $this->deleteDnsRecord($zoneId, $rec['id']);
+                }
+                $out[] = ['permission' => 'Zone → DNS → Edit', 'ok' => true, 'detail' => 'Allowed: a test TXT record was created and removed'];
+            } catch (ProviderException $e) {
+                $out[] = $fail('Zone → DNS → Edit', $e);
+            }
+            $out[] = $probe('Zone → Zone Settings (Email Routing)', "/zones/{$zoneId}/email/routing");
+            $out[] = $probe('Zone → Email Routing Rules', "/zones/{$zoneId}/email/routing/rules");
         }
         if ($this->accountId) {
-            $out[] = $probe('Account → Workers Scripts → Edit', "/accounts/{$this->accountId}/workers/scripts");
-            $out[] = $probe('Account → Workers KV Storage → Edit', "/accounts/{$this->accountId}/storage/kv/namespaces");
+            $out[] = $probe('Account → Workers Scripts', "/accounts/{$this->accountId}/workers/scripts");
+            $out[] = $probe('Account → Workers KV Storage', "/accounts/{$this->accountId}/storage/kv/namespaces");
         } else {
             $out[] = ['permission' => 'Account access', 'ok' => false, 'detail' => 'Account id not known yet: add your account under Account Resources, then sync.'];
         }

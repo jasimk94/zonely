@@ -132,13 +132,16 @@ class CloudflareController extends Controller
         if (config('services.cloudflare.driver') === 'fake') {
             return back()->with('warning', 'Test mode: switch to Real Cloudflare to check the token.');
         }
-        $zone = $connection->zones()->where('zone_id', 'not like', 'local-%')->orderBy('name')->first();
+        // Prefer a zone where a customer domain failed, else any active real zone.
+        $failedZoneIds = \App\Models\Domain::whereIn('id', \App\Models\Subdomain::where('status', 'failed')->select('domain_id'))->pluck('cloudflare_zone_id');
+        $zones = $connection->zones()->where('zone_id', 'not like', 'local-%');
+        $zone = (clone $zones)->whereIn('id', $failedZoneIds)->first() ?? $zones->orderByRaw("case when status = 'active' then 0 else 1 end")->orderBy('name')->first();
         $client = app(\App\Services\Dns\DnsProviderFactory::class)->client($connection);
 
         return back()->with('cf_permissions', [
             'connection' => $connection->id,
             'zone' => $zone?->name,
-            'checks' => $client->checkPermissions($zone?->zone_id),
+            'checks' => $client->checkPermissions($zone?->zone_id, $zone?->name),
         ]);
     }
 
