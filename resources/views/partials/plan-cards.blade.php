@@ -23,19 +23,9 @@
                 </p>
                 <div class="mt-6 space-y-4 text-sm">
                     <div>
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Domain</p>
-                        <ul class="mt-2 space-y-1.5 text-slate-600">
-                            <li>{{ ($f['subdomain.enabled'] ?? false) ? (($f['subdomain.max'] ?? null) === null ? 'Unlimited' : $f['subdomain.max']).' domain(s)' : 'Not included' }}</li>
-                            @if ($f['subdomain.custom_target'] ?? false)<li>Custom A/AAAA/CNAME targets</li>@endif
-                            @if ($f['dns.manage'] ?? false)<li>DNS record management</li>@endif
-                        </ul>
-                    </div>
-                    <div>
-                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Mail</p>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-slate-400">Temporary mail</p>
                         <ul class="mt-2 space-y-1.5 text-slate-600">
                             <li>{{ ($f['temp_mail.max'] ?? null) === null ? 'Unlimited' : $f['temp_mail.max'] }} temporary inbox(es), {{ $f['temp_mail.lifetime_hours'] ?? 1 }}h lifetime</li>
-                            <li>{{ ($f['mailbox.max'] ?? 0) ? $f['mailbox.max'].' mailbox(es), '.round(($f['mailbox.storage_mb'] ?? 0) / 1024, 1).' GB each' : 'No custom mailboxes' }}</li>
-                            @if ($f['mail.forwarding'] ?? false)<li>Aliases & forwarding</li>@endif
                         </ul>
                     </div>
                     <ul class="space-y-1.5 border-t border-slate-100 pt-4 text-slate-600">

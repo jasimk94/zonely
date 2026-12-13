@@ -125,9 +125,7 @@
 
 <div class="card mt-6">
     <div class="card-header"><h2 class="card-title">Add DNS record</h2></div>
-    @if (! $dnsPlan)
-        <div class="card-body text-sm text-slate-600">Your plan does not include DNS management. <a href="{{ route('dashboard.billing.plans') }}">Upgrade</a> to add TXT, MX and other records.</div>
-    @elseif (! $canManageDns)
+    @if (! $canManageDns)
         <div class="card-body text-sm text-slate-600">DNS records can be added once the domain is active.</div>
     @else
     <form method="POST" action="{{ route('dashboard.domains.records.store', $item) }}" class="card-body grid gap-4 sm:grid-cols-6" x-data="{ type: '{{ old('type', 'TXT') }}' }">
@@ -205,7 +203,7 @@
                 <button class="btn-primary" @disabled(! in_array($item->status, ['active', 'failed']) || ! $serviceOn)>Save configuration</button>
             </form>
         @else
-            <div class="card-body text-sm text-slate-600">Points to <span class="font-mono">{{ $item->record_type }} {{ $item->target }}</span> (our hosting target). <a href="{{ route('dashboard.billing.plans') }}">Upgrade</a> to point it anywhere.</div>
+            <div class="card-body text-sm text-slate-600">Points to <span class="font-mono">{{ $item->record_type }} {{ $item->target }}</span> (our hosting target).</div>
         @endif
     </div>
     <div class="space-y-6">

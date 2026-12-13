@@ -4,7 +4,7 @@
 <x-page-header title="Create Domain" eyebrow="Domain" subtitle="Choose a name, an extension and a registration period." />
 
 @if ($domains->isEmpty())
-    <div class="card"><x-empty title="No domains available" text="Your plan does not include domains, or you have reached your limit."><a href="{{ route('dashboard.billing.plans') }}" class="btn-primary btn-sm">See plans</a></x-empty></div>
+    <div class="card"><x-empty title="No domains available" text="There are no domains available right now, or you have reached the limit for these domains."></x-empty></div>
 @else
 @php
     $prices = $domains->mapWithKeys(fn ($d) => [$d->public_id => ['name' => $d->name, 'price' => (float) ($d->capabilities?->domain_price_yearly ?? 0), 'custom' => (bool) $d->allow_custom_target]]);
@@ -49,7 +49,7 @@
                         </div>
                         @error('target')<p class="error">{{ $message }}</p>@enderror
                     @else
-                        <p class="text-sm text-slate-500">Your domain will point to our default hosting target. Custom targets are available on paid plans. <a href="{{ route('dashboard.billing.plans') }}">Upgrade</a></p>
+                        <p class="text-sm text-slate-500">Your domain will point to our default hosting target.</p>
                     @endif
                 </div>
             </div>

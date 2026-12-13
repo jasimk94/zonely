@@ -36,7 +36,14 @@ class PublicController extends Controller
 
     public function pricing(): View
     {
-        return view('public.pricing', ['plans' => $this->plans()]);
+        $base = \App\Models\Domain::where('status', 'active')->with('capabilities')->orderBy('name');
+
+        return view('public.pricing', [
+            'plans' => $this->plans(),
+            // Two separate products, each with its own yearly price set by the admin.
+            'domainPrices' => (clone $base)->whereHas('capabilities', fn ($q) => $q->where('subdomain_enabled', true))->get(),
+            'emailPrices' => (clone $base)->whereHas('capabilities', fn ($q) => $q->where('mail_enabled', true)->where('mailbox_enabled', true))->get(),
+        ]);
     }
 
     public function docs(): View

@@ -110,9 +110,6 @@ class DomainLifecycleService
             return $subdomain;
         }
 
-        if (! $actor->isStaff() && ! $this->entitlements->allows($actor, 'dns.manage')) {
-            throw ServiceException::make('plan_not_permitted', 'Your plan does not include custom nameservers. Upgrade to use your own DNS.', 'general', 403);
-        }
         $clean = [];
         foreach ($nameservers as $ns) {
             $ns = rtrim(strtolower(trim((string) $ns)), '.');

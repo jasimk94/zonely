@@ -114,9 +114,6 @@ class SubdomainDnsService
 
     private function assertAllowed(User $user, Subdomain $subdomain): void
     {
-        if (! $user->isStaff() && ! $this->entitlements->allows($user, 'dns.manage')) {
-            throw ServiceException::make('plan_not_permitted', 'Your plan does not include DNS record management.', 'general', 403);
-        }
         if ($subdomain->status !== 'active') {
             throw ServiceException::make('not_active', 'DNS records can only be managed on active domains.', 'general', 409);
         }

@@ -21,8 +21,8 @@
 
 <div class="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
     <x-stat label="Balance" :value="'BDT '.number_format((float) auth()->user()->balance, 2)" :href="route('dashboard.wallet')" />
-    <x-stat label="Domains" :value="($usage['subdomain.max']['used'] ?? 0).' / '.($usage['subdomain.max']['value'] ?? '∞')" :href="route('dashboard.domains')" />
-    <x-stat label="Email accounts" :value="($usage['mailbox.max']['used'] ?? 0).' / '.($usage['mailbox.max']['value'] ?? '∞')" :href="route('dashboard.mail')" />
+    <x-stat label="Domains" :value="$domainCount" :href="route('dashboard.domains')" />
+    <x-stat label="Email accounts" :value="$mailboxCount" :href="route('dashboard.mail')" />
     <x-stat label="Subscription" :value="$subscription ? ucfirst(str_replace('_', ' ', $subscription->status)) : 'None'" :hint="$subscription?->interval ? ucfirst($subscription->interval).' billing' : null" :href="route('dashboard.billing')" />
 </div>
 
@@ -44,7 +44,7 @@
         @endforelse
     </div>
     <div class="card">
-        <div class="card-header"><h2 class="card-title">Plan usage</h2><a href="{{ route('dashboard.billing.plans') }}" class="text-sm">Upgrade</a></div>
+        <div class="card-header"><h2 class="card-title">Plan extras</h2><a href="{{ route('dashboard.billing.plans') }}" class="text-sm">Plans</a></div>
         <div class="card-body space-y-4">
             @foreach ($usage as $key => $row)
                 @if (array_key_exists('used', $row))<x-usage :label="$row['label']" :used="$row['used']" :limit="$row['value']" />@endif

@@ -5,7 +5,6 @@
     <x-slot:actions><a href="{{ route('webmail.login') }}" target="_blank" rel="noopener" class="btn-secondary">Login to Mail</a><a href="{{ route('dashboard.mail.create') }}" class="btn-primary">Create Mail</a></x-slot:actions>
 </x-page-header>
 
-<div class="card mb-6 card-body"><x-usage label="Email accounts used" :used="$used" :limit="$limit" /></div>
 
 <div class="card">
     <form method="GET" class="flex gap-3 border-b border-slate-100 p-4">

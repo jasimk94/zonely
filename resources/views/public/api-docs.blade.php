@@ -19,7 +19,7 @@ $groups = [
     <div class="card card-body mt-8 text-sm">
         <h2 class="font-semibold text-slate-900">Response format</h2>
         <pre class="mt-3 overflow-x-auto rounded-lg bg-slate-900 p-4 text-xs text-slate-100">{ "success": true,  "data": { ... }, "meta": { "current_page": 1, "total": 3 } }
-{ "success": false, "error": { "code": "limit_reached", "message": "You have reached your plan limit for domains." } }</pre>
+{ "success": false, "error": { "code": "domain_quota_exceeded", "message": "You have reached the limit for this domain." } }</pre>
         <p class="mt-3 text-slate-600">Rate limit: 60 requests/minute per token. DNS changes and checkout are limited further. Domains appear in Domain or Mail lists only where that service is switched on.</p>
     </div>
 

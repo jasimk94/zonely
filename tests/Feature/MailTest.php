@@ -151,15 +151,12 @@ class MailTest extends TestCase
         $this->assertSame(['mx1.mail-api.example.net', 'v=spf1 include:spf.mail-api.example.net -all'], $contents);
     }
 
-    public function test_free_plan_cannot_create_mailbox_and_reserved_names_blocked(): void
+    public function test_email_is_bought_without_a_plan_and_reserved_names_blocked(): void
     {
         $domain = $this->mailboxDomain();
-        try {
-            app(MailboxService::class)->create($this->customer('free'), $domain, 'hello');
-            $this->fail('Free plan must not create mailboxes');
-        } catch (ServiceException $e) {
-            $this->assertContains($e->errorCode, ['quota_exceeded', 'plan_not_permitted', 'product_disabled']);
-        }
+        [$box] = app(MailboxService::class)->create($this->customer('free'), $domain, 'hello', 'mailbox', null, 'Secret-pass-123');
+        $this->assertSame('hello@'.$domain->name, $box->address);
+        $this->assertSame(\App\Services\Mail\BuiltInMail::storageMb(), $box->quota_mb);
         $this->expectException(ServiceException::class);
         app(MailboxService::class)->create($this->customer('starter'), $domain, 'postmaster');
     }

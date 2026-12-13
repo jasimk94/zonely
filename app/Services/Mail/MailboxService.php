@@ -61,7 +61,7 @@ class MailboxService
                 throw ServiceException::make('address_taken', "{$address} is already taken.", 'local_part', 409);
             }
 
-            $quota = (int) $this->entitlements->feature($user, 'mailbox.storage_mb');
+            $quota = \App\Services\Mail\BuiltInMail::storageMb(); // set in Admin → Mail server
             $mailbox = Mailbox::create([
                 'mail_domain_id' => $domain->mailDomain->id,
                 'user_id' => $user->id,

@@ -4,7 +4,7 @@
 <x-page-header title="Create Mail" eyebrow="Mail" subtitle="Create a mailbox with webmail, or an address that forwards to another inbox." />
 
 @if ($domains->isEmpty())
-    <div class="card"><x-empty title="Email is not available right now" text="Your plan does not include email accounts, or you have reached your limit."><a href="{{ route('dashboard.billing.plans') }}" class="btn-primary btn-sm">See plans</a></x-empty></div>
+    <div class="card"><x-empty title="Email is not available right now" text="No domain offers email accounts right now. Please check back later."></x-empty></div>
 @else
 @php
     $info = $domains->mapWithKeys(fn ($d) => [$d->public_id => ['name' => $d->name, 'price' => (float) ($d->capabilities?->mailbox_price_yearly ?? 0), 'products' => $d->mail_products]]);

@@ -225,7 +225,7 @@ class BillingTest extends TestCase
         $this->actingAs($this->customer())->get('/dashboard/billing/invoices/'.$invoice->public_id.'/pdf')->assertForbidden();
     }
 
-    public function test_expired_subscription_enters_grace_then_blocks_new_resources_but_keeps_existing(): void
+    public function test_expired_subscription_enters_grace_then_blocks_plan_extras_but_keeps_existing(): void
     {
         $user = $this->customer('starter');
         $sub = app(EntitlementService::class)->subscription($user);
@@ -241,7 +241,9 @@ class BillingTest extends TestCase
         $this->artisan('subscriptions:lifecycle')->assertSuccessful(); // grace over -> suspended
         $this->assertSame('suspended', $sub->refresh()->status);
         $this->assertSame('active', $s->refresh()->status, 'Existing resources are not deleted');
-        $this->expectException(\App\Exceptions\ServiceException::class);
-        app(\App\Services\Subdomains\SubdomainService::class)->create($user->refresh(), $this->domain('alpha.example.com'), 'blocked');
+        // Plan extras (temporary mail) stop; domains are a separate product and can still be bought.
+        $this->assertSame([], app(\App\Services\Domains\DomainEligibilityService::class)->mailDomains($user->refresh(), 'temp_mail')->all());
+        $next = app(\App\Services\Subdomains\SubdomainService::class)->create($user->refresh(), $this->domain('alpha.example.com'), 'still-ok');
+        $this->assertSame('still-ok.alpha.example.com', $next->fqdn);
     }
 }

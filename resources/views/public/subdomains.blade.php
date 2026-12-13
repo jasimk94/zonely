@@ -6,7 +6,7 @@
     <h1 class="mt-2 text-4xl font-semibold tracking-tight text-slate-900">Your name on a domain people recognise.</h1>
     <p class="mt-4 max-w-2xl text-lg text-slate-600">Choose from parent domains our team has enabled for domains, pick a label, and we create the DNS record in Cloudflare for you.</p>
     <div class="mt-12 grid gap-6 md:grid-cols-3">
-        @foreach ([['1. Pick a parent domain', 'Only domains with the Domain service switched on are listed — and only those your plan can use.'], ['2. Choose your label', 'We validate syntax, reserved names and availability instantly. Internationalised names are converted safely.'], ['3. We provision DNS', 'A queued job creates the record through the Cloudflare API, then checks propagation. You see Active, Pending or Failed with guidance.']] as [$t, $d])
+        @foreach ([['1. Pick a parent domain', 'Only domains with the Domain service switched on are listed.'], ['2. Choose your label', 'We validate syntax, reserved names and availability instantly. Internationalised names are converted safely.'], ['3. We provision DNS', 'A queued job creates the record through the Cloudflare API, then checks propagation. You see Active, Pending or Failed with guidance.']] as [$t, $d])
             <div class="card card-body"><h3 class="font-semibold text-slate-900">{{ $t }}</h3><p class="mt-2 text-sm text-slate-600">{{ $d }}</p></div>
         @endforeach
     </div>

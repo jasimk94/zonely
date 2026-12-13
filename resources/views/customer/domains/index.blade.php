@@ -5,12 +5,6 @@
     <x-slot:actions><a href="{{ route('dashboard.domains.search') }}" class="btn-secondary">Search</a><a href="{{ route('dashboard.domains.create') }}" class="btn-primary">Create Domain</a></x-slot:actions>
 </x-page-header>
 
-@unless ($enabled)
-    <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-800">Your current plan does not include domains. <a href="{{ route('dashboard.billing.plans') }}">See plans</a>.</div>
-@endunless
-
-<div class="card mb-6 card-body"><x-usage label="Domains used" :used="$used" :limit="$limit" /></div>
-
 <div class="card">
     <form method="GET" class="flex flex-col gap-3 border-b border-slate-100 p-4 sm:flex-row">
         <input name="q" value="{{ request('q') }}" class="input sm:flex-1" placeholder="Search your domains…" aria-label="Search">

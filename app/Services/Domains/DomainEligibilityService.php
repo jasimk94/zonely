@@ -26,10 +26,13 @@ class DomainEligibilityService
 
     public function __construct(private EntitlementService $entitlements) {}
 
-    /** Domains the user may pick in the Subdomain section. */
+    /**
+     * Domains the user may pick in the Domain section. A domain is its own product: it is bought and
+     * paid for separately (admin price per year) and needs no plan.
+     */
     public function subdomainDomains(User $user): Collection
     {
-        if (! $this->entitlements->allows($user, 'subdomain.enabled') || $this->entitlements->isBlocked($user)) {
+        if ($this->entitlements->isBlocked($user)) {
             return collect();
         }
 
@@ -39,7 +42,7 @@ class DomainEligibilityService
             ->whereHas('zone', fn ($q) => $q->where('status', 'active'))
             ->with(['capabilities', 'parentDomain', 'plans'])
             ->orderBy('name')->get()
-            ->filter(fn (Domain $d) => $this->planEligible($user, $d) && $this->subdomainCapacityError($user, $d) === null)
+            ->filter(fn (Domain $d) => $this->subdomainCapacityError($user, $d) === null)
             ->values();
     }
 
@@ -57,9 +60,6 @@ class DomainEligibilityService
             ->with(['capabilities', 'mailDomain.provider', 'plans'])
             ->orderBy('name')->get()
             ->filter(function (Domain $d) use ($user, $product) {
-                if (! $this->planEligible($user, $d)) {
-                    return false;
-                }
                 $products = $this->availableMailProducts($user, $d);
                 if ($product !== null) {
                     return in_array($product, $products, true);
@@ -70,7 +70,10 @@ class DomainEligibilityService
             ->values();
     }
 
-    /** Mail product types available on a domain for this user (domain switch + provider support + plan). */
+    /**
+     * Mail product types available on a domain for this user. Email accounts and forwarding are their
+     * own product (bought separately, admin price per year, no plan needed); temporary mail follows the plan.
+     */
     public function availableMailProducts(User $user, Domain $domain): array
     {
         $caps = $domain->capabilities;
@@ -79,13 +82,13 @@ class DomainEligibilityService
             return [];
         }
         $out = [];
-        if ($caps->temp_mail_enabled && $provider->supports('temp_mail') && $this->entitlements->limit($user, 'temp_mail.max') !== 0) {
+        if ($caps->temp_mail_enabled && $provider->supports('temp_mail') && $this->planEligible($user, $domain) && $this->entitlements->limit($user, 'temp_mail.max') !== 0) {
             $out[] = 'temp_mail';
         }
-        if ($caps->mailbox_enabled && $provider->supports('mailbox') && $this->entitlements->limit($user, 'mailbox.max') !== 0) {
+        if ($caps->mailbox_enabled && $provider->supports('mailbox')) {
             $out[] = 'mailbox';
         }
-        if ($caps->forwarding_enabled && $provider->supports('forwarding') && $this->entitlements->allows($user, 'mail.forwarding')) {
+        if ($caps->forwarding_enabled && $provider->supports('forwarding')) {
             $out[] = 'forwarding';
         }
 
@@ -104,9 +107,6 @@ class DomainEligibilityService
         if ($domain->dns_mode !== 'cloudflare' || ! $domain->zone || ! $domain->zone->isActive()) {
             throw ServiceException::make('dns_unavailable', 'DNS automation is not active for this domain.', 'domain', 409);
         }
-        $this->entitlements->assertAllowed($user, 'subdomain.enabled', 'Your plan does not include domains.');
-        $this->assertPlanEligible($user, $domain);
-        $this->entitlements->assertWithinLimit($user, 'subdomain.max', 'subdomains');
         if ($error = $this->subdomainCapacityError($user, $domain)) {
             throw ServiceException::make('domain_quota_exceeded', $error, 'domain', 403);
         }
@@ -131,15 +131,9 @@ class DomainEligibilityService
         if (! $domain->capabilities->{$flag} || ! $mailDomain->provider->supports($product)) {
             throw ServiceException::make('product_disabled', 'This mail product is not available on this domain.', 'type', 403);
         }
-        $this->assertPlanEligible($user, $domain);
-
-        match ($product) {
-            'temp_mail' => $this->entitlements->assertWithinLimit($user, 'temp_mail.max', 'active temporary inboxes'),
-            'mailbox' => $this->entitlements->assertWithinLimit($user, 'mailbox.max', 'mailboxes'),
-            'forwarding' => $this->entitlements->assertAllowed($user, 'mail.forwarding', 'Your plan does not include forwarding addresses.'),
-        };
-        if ($product === 'forwarding') {
-            $this->entitlements->assertWithinLimit($user, 'mailbox.max', 'mail addresses');
+        if ($product === 'temp_mail') {
+            $this->assertPlanEligible($user, $domain);
+            $this->entitlements->assertWithinLimit($user, 'temp_mail.max', 'active temporary inboxes');
         }
         if ($product !== 'temp_mail' && ($error = $this->mailboxCapacityError($user, $domain))) {
             throw ServiceException::make('domain_quota_exceeded', $error, 'domain', 403);

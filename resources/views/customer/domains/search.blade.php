@@ -21,7 +21,7 @@
     <div class="card">
         <div class="card-header"><h2 class="card-title">Results for “{{ $q }}”</h2></div>
         @if (empty($results))
-            <x-empty title="No domains available" text="There are no domains available for your plan right now." />
+            <x-empty title="No domains available" text="There are no domains available right now." />
         @else
             <ul class="divide-y divide-slate-100">
                 @foreach ($results as $r)
@@ -47,7 +47,7 @@
     <div class="card">
         <div class="card-header"><h2 class="card-title">Domains you can register on</h2></div>
         @if ($domains->isEmpty())
-            <x-empty title="No domains available" text="Your plan does not include domains, or you have reached your limit."><a href="{{ route('dashboard.billing.plans') }}" class="btn-secondary btn-sm">See plans</a></x-empty>
+            <x-empty title="No domains available" text="There are no domains available right now."></x-empty>
         @else
             <ul class="grid gap-px bg-slate-100 sm:grid-cols-2 lg:grid-cols-3">
                 @foreach ($domains as $d)

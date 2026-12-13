@@ -72,9 +72,6 @@ class DomainController extends Controller
 
         return view('customer.domains.index', [
             'items' => $domains,
-            'limit' => $this->entitlements->limit($user, 'subdomain.max'),
-            'used' => $this->entitlements->usage($user, 'subdomain.max'),
-            'enabled' => $this->entitlements->allows($user, 'subdomain.enabled'),
         ]);
     }
 
@@ -82,11 +79,13 @@ class DomainController extends Controller
     {
         $user = $request->user();
 
+        $available = $this->eligibility->subdomainDomains($user)->load('capabilities');
+
         return view('customer.domains.create', [
-            'domains' => $this->eligibility->subdomainDomains($user)->load('capabilities'),
+            'domains' => $available,
             'selected' => $request->query('domain'),
             'label' => $request->query('label'),
-            'customTargetPlan' => $this->entitlements->allows($user, 'subdomain.custom_target'),
+            'customTargetPlan' => $available->contains(fn ($d) => (bool) $d->allow_custom_target),
             'balance' => $this->wallet->balance($user),
         ]);
     }
@@ -119,9 +118,9 @@ class DomainController extends Controller
             'item' => $subdomain,
             'tab' => $tab,
             'records' => DnsRecord::where('subdomain_id', $subdomain->id)->whereIn('purpose', ['custom', 'subdomain'])->where('status', '!=', 'deleted')->orderBy('purpose', 'desc')->orderBy('name')->get(),
-            'canManageDns' => $this->entitlements->allows($user, 'dns.manage') && $subdomain->status === 'active' && $subdomain->domain->subdomainEnabled() && $subdomain->nameserver_mode !== 'custom',
-            'dnsPlan' => $this->entitlements->allows($user, 'dns.manage'),
-            'canCustomTarget' => $subdomain->domain->allow_custom_target && $this->entitlements->allows($user, 'subdomain.custom_target'),
+            'canManageDns' => $subdomain->status === 'active' && $subdomain->domain->subdomainEnabled() && $subdomain->nameserver_mode !== 'custom',
+            'dnsPlan' => true,
+            'canCustomTarget' => (bool) $subdomain->domain->allow_custom_target,
             'serviceOn' => $subdomain->domain->subdomainEnabled(),
             'yearlyPrice' => DomainLifecycleService::yearlyPrice($subdomain->domain),
             'balance' => $this->wallet->balance($user),

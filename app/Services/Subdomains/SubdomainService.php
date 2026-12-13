@@ -180,7 +180,7 @@ class SubdomainService
     /** @return array{0:string,1:string,2:bool} */
     private function resolveTarget(User $user, Domain $domain, ?string $recordType, ?string $target, string $fqdn, bool $forUpdate = false): array
     {
-        $customAllowed = $domain->allow_custom_target && $this->entitlements->allows($user, 'subdomain.custom_target');
+        $customAllowed = (bool) $domain->allow_custom_target;
         $target = $target !== null ? trim($target) : null;
 
         if ($target === null || $target === '') {

@@ -64,11 +64,13 @@ class SubdomainTest extends TestCase
         }
     }
 
-    public function test_plan_quota_is_enforced_server_side(): void
+    public function test_domains_need_no_plan_but_admin_per_user_limit_is_enforced(): void
     {
-        $user = $this->customer('free'); // free plan: 1 subdomain
+        $user = $this->customer('free');
         $this->create($user, 'alpha.example.com', 'first');
-        $this->assertRejected('quota_exceeded', fn () => $this->create($user, 'gamma.example.com', 'second'));
+        $this->create($user, 'gamma.example.com', 'second'); // a domain is its own product: no plan quota
+        $this->domain('gamma.example.com')->update(['per_user_subdomain_limit' => 1]);
+        $this->assertRejected('domain_quota_exceeded', fn () => $this->create($user, 'gamma.example.com', 'third'));
 
         Sanctum::actingAs($user);
         // API request without api.access is refused regardless.
