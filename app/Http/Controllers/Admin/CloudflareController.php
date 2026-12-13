@@ -54,8 +54,9 @@ class CloudflareController extends Controller
     public function sync(CloudflareConnection $connection): RedirectResponse
     {
         [$zones, $imported] = $this->service->syncAndImport($connection, request()->user());
+        [$checked, $repaired] = \App\Support\Background::verifyDnsRecords();
 
-        return back()->with('success', "{$zones} zone(s) synced, {$imported} new domain(s) listed.");
+        return back()->with('success', "{$zones} zone(s) synced, {$imported} new domain(s) listed. Checked {$checked} customer domain(s) in Cloudflare; {$repaired} missing record(s) are being added again.");
     }
 
     public function addZone(Request $request, CloudflareConnection $connection): RedirectResponse

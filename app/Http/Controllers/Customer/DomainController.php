@@ -125,7 +125,7 @@ class DomainController extends Controller
             'records' => DnsRecord::where('subdomain_id', $subdomain->id)->whereIn('purpose', ['custom', 'subdomain'])->where('status', '!=', 'deleted')->orderBy('purpose', 'desc')->orderBy('name')->get(),
             'canManageDns' => $subdomain->status === 'active' && $subdomain->domain->subdomainEnabled() && $subdomain->nameserver_mode !== 'custom',
             'dnsPlan' => true,
-            'canCustomTarget' => (bool) $subdomain->domain->allow_custom_target,
+            'canCustomTarget' => \App\Services\Subdomains\SubdomainService::customTargetAllowed($subdomain->domain),
             'serviceOn' => $subdomain->domain->subdomainEnabled(),
             'yearlyPrice' => DomainLifecycleService::yearlyPrice($subdomain->domain),
             'balance' => $this->wallet->balance($user),
@@ -140,7 +140,7 @@ class DomainController extends Controller
         $data = $request->validate(['record_type' => 'nullable|in:A,AAAA,CNAME', 'target' => 'required|string|max:253']);
         $this->service->updateTarget($request->user(), $subdomain, $data['record_type'] ?? null, $data['target']);
 
-        return back()->with('success', 'Configuration saved. DNS is being updated.');
+        return back()->with('success', 'Settings saved. DNS is being updated.');
     }
 
     public function renew(Request $request, Subdomain $subdomain): RedirectResponse

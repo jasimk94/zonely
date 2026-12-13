@@ -128,6 +128,7 @@ if (env('QUEUE_WORK_FROM_SCHEDULER', true)) {
 | account are listed automatically (services stay OFF until the admin enables them).
 */
 Artisan::command('cloudflare:sync', function () {
+    \Illuminate\Support\Facades\Cache::forget('cloudflare:verify-records'); // a manual sync always checks records
     foreach (Background::syncCloudflare() as $line) {
         $this->line($line);
     }

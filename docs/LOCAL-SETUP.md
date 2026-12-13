@@ -132,7 +132,9 @@ Then open http://localhost:8080.
 | `port is already allocated` | See A7. |
 | Page shows **500** right after start | Wait 10–20 seconds: the first start runs migrations and loads demo data. Then check `docker compose logs app`. |
 | Windows: `exec /usr/local/bin/zonely-entrypoint: no such file or directory` | Line-ending problem from Git. Run `git config --global core.autocrlf input`, clone again, then `docker compose up --build`. The image also strips Windows line endings itself. |
-| Want a clean start | `docker compose down -v` then `docker compose up --build`. |
+| Want a clean start (**deletes all data**) | `docker compose down -v` then `docker compose up --build`. |
+| Customer domain shows **Active** but the record is not in Cloudflare | It was made while the domain was a test-mode zone (simulated). Run `docker compose exec app php artisan cloudflare:sync` (or Admin → Cloudflare → Sync): every customer domain is checked in Cloudflare and missing records are created. This also runs by itself every hour. |
+| Mail server: "One step left … Workers KV Storage" | Email Routing, MX and SPF are already set in Cloudflare. On localhost the token also needs **Account → Workers KV Storage → Edit** (Account Resources: your account). Add it in Cloudflare; setup completes within the hour or click “Run setup again”. Not needed if the site has a public https address. |
 
 ---
 

@@ -89,6 +89,57 @@ class Background
         return $count;
     }
 
+    /**
+     * Makes sure every record the panel shows as active really exists in Cloudflare. A customer name
+     * whose main record is missing is set up again; a missing extra record is created again.
+     * Returns [checked, repaired].
+     */
+    public static function verifyDnsRecords(int $limit = 300): array
+    {
+        if (config('services.cloudflare.driver') === 'fake') {
+            return [0, 0];
+        }
+        $factory = app(\App\Services\Dns\DnsProviderFactory::class);
+        $checked = 0;
+        $repaired = 0;
+        $subs = \App\Models\Subdomain::where('status', 'active')->where(fn ($q) => $q->whereNull('nameserver_mode')->orWhere('nameserver_mode', '!=', 'custom'))
+            ->with('domain.zone.connection')->orderBy('updated_at')->limit($limit)->get();
+        foreach ($subs as $sub) {
+            $zone = $sub->domain?->zone;
+            if (! $zone || ! $zone->connection || str_starts_with((string) $zone->connection->api_token, 'local-')) {
+                continue;
+            }
+            try {
+                $provider = $factory->forZone($zone); // also turns a test zone into the real one
+                $checked++;
+                $exists = self::isCloudflareId($sub->cloudflare_record_id) ? $provider->getRecord($zone->zone_id, $sub->cloudflare_record_id) : null;
+                if (! $exists) {
+                    $sub->update(['status' => 'pending', 'cloudflare_record_id' => null, 'last_error' => null, 'provision_attempts' => 0]);
+                    self::dispatch(new \App\Jobs\ProvisionSubdomainDns($sub->id));
+                    $repaired++;
+                }
+                foreach (\App\Models\DnsRecord::where('subdomain_id', $sub->id)->where('purpose', 'custom')->where('status', 'active')->get() as $row) {
+                    if (self::isCloudflareId($row->provider_record_id) && $provider->getRecord($zone->zone_id, $row->provider_record_id)) {
+                        continue;
+                    }
+                    $created = $provider->createRecord($zone->zone_id, new \App\Services\Dns\DnsRecordData($row->type, $row->name, $row->content, (int) ($row->ttl ?: 1), (bool) $row->proxied, $row->priority, null, 'subdomain:'.$sub->public_id));
+                    $row->update(['provider_record_id' => $created->id, 'cloudflare_zone_id' => $zone->id, 'last_error' => null]);
+                    $repaired++;
+                }
+            } catch (ProviderException $e) {
+                $sub->update(['last_error' => $e->safeMessage]);
+            }
+        }
+
+        return [$checked, $repaired];
+    }
+
+    /** Cloudflare ids are 32 hex characters; anything else was made by the test simulator. */
+    private static function isCloudflareId(?string $id): bool
+    {
+        return (bool) preg_match('/^[0-9a-f]{32}$/i', (string) $id);
+    }
+
     /** Sync every connection and make sure every Mail-enabled domain has its mail set up. */
     public static function syncCloudflare(): array
     {
@@ -108,6 +159,10 @@ class Background
         }
         foreach (\App\Models\MailDomain::whereIn('id', \App\Models\DnsRecord::where('type', 'MX')->where('status', '!=', 'deleted')->where('content', 'like', '%.example')->select('mail_domain_id'))->get() as $md) {
             rescue(fn () => app(\App\Services\Mail\MailRoutingService::class)->removePlaceholderMx($md), null, true);
+        }
+        if (Cache::add('cloudflare:verify-records', 1, 3600)) {
+            [$checked, $repaired] = self::verifyDnsRecords();
+            $out[] = "Checked {$checked} customer domain(s) in Cloudflare, repaired {$repaired} missing record(s)";
         }
         // Failed setups (e.g. a token permission added later in Cloudflare) are retried once an hour.
         if (Cache::add('cloudflare:retry-failed', 1, 3600)) {

@@ -103,6 +103,31 @@ class BuiltInMailTest extends TestCase
         $this->assertSame($before, $uploads());
     }
 
+    public function test_without_kv_permission_cloudflare_part_is_still_set_up(): void
+    {
+        $domain = $this->zonedDomain();
+        BuiltInMail::enableForDomain($domain, $this->admin());
+        $md = MailDomain::where('domain_id', $domain->id)->firstOrFail();
+        $md->domain->zone->connection->update(['settings' => []]);
+
+        config(['services.cloudflare.driver' => 'cloudflare']);
+        Http::fake([
+            self::API.'/accounts/acc1/storage/kv/*' => Http::response(['success' => false, 'errors' => [['code' => 10000, 'message' => 'Authentication error']]], 403),
+            self::API.'/accounts/acc1/workers/scripts/zonely-mail' => Http::response($this->ok(['id' => 'zonely-mail'])),
+            self::API.'/zones/zone-mail/email/routing/dns' => Http::response($this->ok()),
+            self::API.'/zones/zone-mail/email/routing/rules/catch_all' => Http::response($this->ok(['enabled' => true])),
+            self::API.'/zones/zone-mail/email/routing' => Http::response($this->ok(['enabled' => false])),
+        ]);
+
+        $md = app(MailRoutingService::class)->setup($md->fresh());
+
+        $this->assertSame('failed', $md->routing_status);
+        $this->assertStringContainsString('One step left', $md->routing_error);
+        $this->assertStringContainsString('Workers KV Storage', $md->routing_error);
+        Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/email/routing/dns'));
+        Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/rules/catch_all'));
+    }
+
     public function test_cloudflare_error_is_shown_without_the_token(): void
     {
         $domain = $this->zonedDomain();

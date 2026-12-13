@@ -206,10 +206,20 @@ class SubdomainService
         return ['CNAME', $domain->name];
     }
 
+    /**
+     * Customers may point their domain anywhere when the admin allows it, or when the platform has
+     * no hosting target of its own (then the default would only point back at the parent domain).
+     */
+    public static function customTargetAllowed(Domain $domain): bool
+    {
+        return (bool) $domain->allow_custom_target
+            || (! $domain->subdomain_default_target && trim((string) config('platform.subdomain.default_target')) === '');
+    }
+
     /** @return array{0:string,1:string,2:bool} */
     private function resolveTarget(User $user, Domain $domain, ?string $recordType, ?string $target, string $fqdn, bool $forUpdate = false): array
     {
-        $customAllowed = (bool) $domain->allow_custom_target;
+        $customAllowed = self::customTargetAllowed($domain);
         $target = $target !== null ? trim($target) : null;
 
         if ($target === null || $target === '') {

@@ -35,6 +35,13 @@ class MailRoutingService
 
         $this->removePlaceholderMx($mailDomain);
 
+        if (str_starts_with((string) $zone->zone_id, 'local-') && config('services.cloudflare.driver') !== 'fake' && ! str_starts_with((string) $zone->connection->api_token, 'local-')) {
+            try {
+                $this->factory->makeReal($zone); // a test-mode zone: use the real Cloudflare zone
+            } catch (ProviderException $e) {
+                return $this->fail($mailDomain, $e->safeMessage);
+            }
+        }
         if (config('services.cloudflare.driver') === 'fake' || str_starts_with((string) $zone->zone_id, 'local-')) {
             // Test mode (or a test zone): no Cloudflare calls; behave as if routing were set up.
             $this->rememberWorker($zone->connection, 'fake');
@@ -71,10 +78,7 @@ class MailRoutingService
                         throw $e;
                     }
                     $this->remember($connection, ['mail_kv_error' => $e->safeMessage]);
-                    if (! $push) {
-                        return $this->fail($mailDomain, 'This site is not reachable from the internet ('.$url.'), so mail must be stored in Cloudflare Workers KV, but Cloudflare refused: add the permission Account → Workers KV Storage → Edit to the API token, or set the public https address on the Mail server page. Then run setup again.');
-                    }
-                    $ns = null;
+                    $ns = null; // carry on: the Cloudflare part is still set up below
                 }
             }
 
@@ -98,6 +102,10 @@ class MailRoutingService
                 $client->enableEmailRouting($zone->zone_id);
             }
             $client->setCatchAllWorker($zone->zone_id, $worker);
+
+            if (! $push && ! $ns) {
+                return $this->fail($mailDomain, 'Cloudflare is set up (Email Routing ON, Cloudflare MX and SPF records added, all addresses go to the Worker). One step left to receive mail: this site ('.parse_url($url, PHP_URL_HOST).') is not public, so the token needs the permission Account → Workers KV Storage → Edit (with your account under Account Resources). Add it in Cloudflare; setup then completes by itself within the hour, or click “Run setup again”. Alternatively set a public https address on this page.');
+            }
         } catch (ProviderException $e) {
             $this->fail($mailDomain, $e->safeMessage);
             if ($e->retryable) {

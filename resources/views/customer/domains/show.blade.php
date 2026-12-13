@@ -2,7 +2,7 @@
 @section('title', $item->fqdn)
 @section('content')
 @php
-    $tabs = ['overview' => 'Overview', 'dns' => 'DNS Management', 'nameservers' => 'Nameservers', 'configuration' => 'Configuration', 'renewal' => 'Renewal', 'activity' => 'Activity'];
+    $tabs = ['overview' => 'Overview', 'dns' => 'DNS Management', 'nameservers' => 'Nameservers', 'configuration' => 'Settings', 'renewal' => 'Renewal', 'activity' => 'Activity'];
     $statusLabel = match ($item->status) { 'active' => 'Active', 'pending' => 'Setting up', 'expired' => 'Expired', 'failed' => 'Setup failed', 'suspended' => 'Paused', 'read_only' => 'Read-only', 'deleting' => 'Deleting', default => ucfirst($item->status) };
     $daysLeft = $item->expires_at ? (int) now()->startOfDay()->diffInDays($item->expires_at->copy()->startOfDay(), false) : null;
     $ownerPaused = $item->status === 'suspended' && str_starts_with((string) $item->last_error, 'Suspended by owner');
@@ -106,7 +106,7 @@
                 <td data-label="TTL" class="text-xs text-slate-500">{{ $r->ttl == 1 ? 'Auto' : $r->ttl.'s' }}</td>
                 <td class="text-right">
                     @if ($r->purpose === 'subdomain')
-                        <a href="{{ route('dashboard.domains.show', [$item, 'tab' => 'configuration']) }}" class="text-xs">Main record — edit in Configuration</a>
+                        <a href="{{ route('dashboard.domains.show', [$item, 'tab' => 'configuration']) }}" class="text-xs">Main record — change it in Settings</a>
                     @elseif ($r->status === 'suspended')
                         <span class="text-xs text-slate-500">Withdrawn while inactive</span>
                     @elseif ($canManageDns)
@@ -188,11 +188,12 @@
 </div>
 @endif
 
-{{-- ===================== CONFIGURATION ===================== --}}
+{{-- ===================== SETTINGS (main record, pause, delete) ===================== --}}
 @if ($tab === 'configuration')
+<p class="mb-4 text-sm text-slate-600">Where your domain points, plus pause and delete. Extra records (MX, TXT, other names) go in DNS Management.</p>
 <div class="grid gap-6 lg:grid-cols-2">
     <div class="card">
-        <div class="card-header"><h2 class="card-title">Main record</h2></div>
+        <div class="card-header"><h2 class="card-title">Where {{ $item->fqdn }} points</h2></div>
         @if ($item->nameserver_mode === 'custom')
             <div class="card-body text-sm text-slate-600">Not used while custom nameservers are active.</div>
         @elseif ($canCustomTarget)
@@ -200,7 +201,7 @@
                 @csrf @method('PUT')
                 <div><label class="label" for="record_type">Record type</label><select id="record_type" name="record_type" class="input">@foreach (['A', 'AAAA', 'CNAME'] as $t)<option @selected($item->record_type === $t)>{{ $t }}</option>@endforeach</select></div>
                 <x-field name="target" label="Points to" :value="$item->target" required class="font-mono" hint="An IPv4/IPv6 address or a hostname. Private and reserved addresses are not allowed." />
-                <button class="btn-primary" @disabled(! in_array($item->status, ['active', 'failed']) || ! $serviceOn)>Save configuration</button>
+                <button class="btn-primary" @disabled(! in_array($item->status, ['active', 'failed']) || ! $serviceOn)>Save</button>
             </form>
         @else
             <div class="card-body text-sm text-slate-600">Points to <span class="font-mono">{{ $item->record_type }} {{ $item->target }}</span> (our hosting target).</div>
