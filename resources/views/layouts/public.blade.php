@@ -74,5 +74,6 @@
     </div>
     <div class="border-t border-slate-200 py-5 text-center text-xs text-slate-500">© {{ date('Y') }} {{ $brand['name'] }}. All rights reserved.</div>
 </footer>
+@include('partials.support-widget', ['area' => 'public'])
 </body>
 </html>

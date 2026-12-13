@@ -81,5 +81,6 @@
         @yield('content')
     </main>
 </div>
+@include('partials.support-widget', ['area' => 'dashboard'])
 </body>
 </html>

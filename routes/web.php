@@ -145,6 +145,10 @@ Route::middleware(['auth', 'verified'])->prefix('dashboard')->name('dashboard')-
     });
 });
 
+// Live chat widget (visitor side). Guests are identified by an encrypted HTTP-only cookie.
+Route::get('/chat', [\App\Http\Controllers\ChatController::class, 'show'])->middleware('throttle:120,1')->name('chat.show');
+Route::post('/chat', [\App\Http\Controllers\ChatController::class, 'store'])->middleware('throttle:20,1')->name('chat.store');
+
 /*
 |--------------------------------------------------------------------------
 | Webmail — separate, dedicated mail app with its own sign-in (guard: webmail)
@@ -279,6 +283,13 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::get('/support/{ticket}', [Admin\TicketController::class, 'show'])->name('.support.show');
         Route::post('/support/{ticket}/reply', [Admin\TicketController::class, 'reply'])->name('.support.reply');
         Route::put('/support/{ticket}', [Admin\TicketController::class, 'update'])->name('.support.update');
+        Route::get('/live-chat', [Admin\LiveChatController::class, 'index'])->name('.live-chat');
+        Route::get('/live-chat/unread', [Admin\LiveChatController::class, 'unread'])->name('.live-chat.unread');
+        Route::get('/live-chat/settings', [Admin\LiveChatController::class, 'settings'])->name('.live-chat.settings');
+        Route::put('/live-chat/settings', [Admin\LiveChatController::class, 'updateSettings'])->name('.live-chat.settings.update');
+        Route::get('/live-chat/{conversation}/messages', [Admin\LiveChatController::class, 'messages'])->name('.live-chat.messages');
+        Route::post('/live-chat/{conversation}/reply', [Admin\LiveChatController::class, 'reply'])->name('.live-chat.reply');
+        Route::post('/live-chat/{conversation}/close', [Admin\LiveChatController::class, 'close'])->name('.live-chat.close');
     });
 
     Route::middleware('permission:settings.manage')->group(function () {
@@ -287,6 +298,9 @@ Route::middleware(['auth', 'verified', 'permission:admin.access'])->prefix('admi
         Route::get('/notification-templates', [Admin\SettingsController::class, 'templates'])->name('.templates');
         Route::put('/notification-templates/{key}', [Admin\SettingsController::class, 'updateTemplate'])->name('.templates.update');
         Route::get('/api', [Admin\SettingsController::class, 'api'])->name('.api');
+        Route::get('/smtp', [Admin\SmtpController::class, 'index'])->name('.smtp');
+        Route::put('/smtp', [Admin\SmtpController::class, 'update'])->name('.smtp.update');
+        Route::post('/smtp/test', [Admin\SmtpController::class, 'test'])->middleware('throttle:6,1')->name('.smtp.test');
         Route::get('/staff', [Admin\SettingsController::class, 'staff'])->name('.staff');
         Route::put('/roles/{role}', [Admin\SettingsController::class, 'updateRole'])->name('.roles.update');
     });
