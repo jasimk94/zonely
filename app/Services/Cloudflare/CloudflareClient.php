@@ -172,10 +172,10 @@ class CloudflareClient
         $errors = collect($json['errors'] ?? [])->map(fn ($e) => ($e['code'] ?? '').': '.($e['message'] ?? ''))->implode('; ');
         Log::warning('Cloudflare API error', ['path' => $path, 'status' => $status, 'errors' => $errors]);
 
-        $isMail = str_contains($path, '/email/routing') || str_contains($path, '/workers/');
+        $isMail = str_contains($path, '/email/routing') || str_contains($path, '/workers/') || str_contains($path, '/storage/kv/');
         $isZone = $path === '/zones' || preg_match('#^/zones/[^/]+(/activation_check)?$#', $path) === 1 || $path === '/accounts';
         $safe = match (true) {
-            ($status === 401 || $status === 403) && $isMail => 'Cloudflare refused the mail setup: the API token needs the Email Routing Rules, Zone Settings and Workers Scripts permissions.',
+            ($status === 401 || $status === 403) && $isMail => 'Cloudflare refused the mail setup: the API token needs the Email Routing Rules, Zone Settings, Workers Scripts and Workers KV Storage permissions.',
             ($status === 401 || $status === 403) && $isZone => 'Cloudflare refused: to add or delete domains the API token needs the Zone → Zone → Edit permission (and Account read access).',
             $status === 401, $status === 403 => 'Cloudflare rejected the API token or it lacks the required permission.',
             str_contains($errors, '1061') => 'This domain already exists in a Cloudflare account.',
@@ -256,5 +256,58 @@ class CloudflareClient
             'matchers' => [['type' => 'all']],
             'actions' => [['type' => 'worker', 'value' => [$workerName]]],
         ])['result'] ?? [];
+    }
+
+    /** DNS records Cloudflare requires for Email Routing on a zone (MX, SPF), with their live status. */
+    public function emailRoutingDns(string $zoneId): array
+    {
+        $result = $this->get("/zones/{$zoneId}/email/routing/dns")['result'] ?? [];
+
+        return isset($result['record']) ? (array) $result['record'] : (array) $result;
+    }
+
+    /* ---------------------------------------------------------------- Workers KV (inbound mail queue) */
+
+    /** Id of the account's KV namespace with this title, created when missing. */
+    public function ensureKvNamespace(string $accountId, string $title): string
+    {
+        $path = "/accounts/{$accountId}/storage/kv/namespaces";
+        foreach ($this->get($path, ['per_page' => 100])['result'] ?? [] as $ns) {
+            if (($ns['title'] ?? null) === $title) {
+                return $ns['id'];
+            }
+        }
+
+        return $this->send('post', $path, ['title' => $title])['result']['id'];
+    }
+
+    /** @return list<array{name:string,metadata?:array}> */
+    public function listKvKeys(string $accountId, string $namespaceId, string $prefix = '', int $limit = 100): array
+    {
+        return $this->get("/accounts/{$accountId}/storage/kv/namespaces/{$namespaceId}/keys", ['prefix' => $prefix, 'limit' => max(10, $limit)])['result'] ?? [];
+    }
+
+    /** Raw value bytes, or null when the key no longer exists. */
+    public function getKvValue(string $accountId, string $namespaceId, string $key): ?string
+    {
+        $path = "/accounts/{$accountId}/storage/kv/namespaces/{$namespaceId}/values/".rawurlencode($key);
+        try {
+            $response = $this->http()->accept('*/*')->get($path);
+        } catch (ConnectionException $e) {
+            throw new ProviderException('cloudflare', 'Could not reach Cloudflare. The operation will be retried.', true, null, $e);
+        }
+        if ($response->status() === 404) {
+            return null;
+        }
+        if (! $response->successful()) {
+            $this->handle($response, $path);
+        }
+
+        return $response->body();
+    }
+
+    public function deleteKvValue(string $accountId, string $namespaceId, string $key): void
+    {
+        $this->send('delete', "/accounts/{$accountId}/storage/kv/namespaces/{$namespaceId}/values/".rawurlencode($key));
     }
 }

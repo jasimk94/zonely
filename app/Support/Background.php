@@ -87,6 +87,7 @@ class Background
             }
         }
         $out[] = 'Mail setup started for '.self::ensureMail().' domain(s)';
+        $out[] = 'Fetched '.rescue(fn () => \App\Services\Mail\BuiltInMail::pull(), 0, true).' message(s) stored in Cloudflare';
         Cache::put('cloudflare:last_sync', now()->timestamp, 86400 * 7);
 
         return $out;

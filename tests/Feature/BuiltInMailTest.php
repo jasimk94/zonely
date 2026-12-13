@@ -71,6 +71,8 @@ class BuiltInMailTest extends TestCase
 
         config(['services.cloudflare.driver' => 'cloudflare']);
         Http::fake([
+            self::API.'/accounts/acc1/storage/kv/namespaces?*' => Http::response($this->ok([])),
+            self::API.'/accounts/acc1/storage/kv/namespaces' => Http::response($this->ok(['id' => 'kv-1', 'title' => BuiltInMail::KV_TITLE])),
             self::API.'/accounts/acc1/workers/scripts/zonely-mail' => Http::response($this->ok(['id' => 'zonely-mail'])),
             self::API.'/zones/zone-mail/email/routing/dns' => Http::response($this->ok()),
             self::API.'/zones/zone-mail/email/routing/rules/catch_all' => Http::response($this->ok(['enabled' => true])),
@@ -83,8 +85,12 @@ class BuiltInMailTest extends TestCase
         Http::assertSent(function (Request $r) {
             return $r->method() === 'PUT' && str_ends_with($r->url(), '/workers/scripts/zonely-mail')
                 && str_contains($r->body(), 'ZONELY_SECRET') && str_contains($r->body(), 'secret_text')
-                && str_contains($r->body(), BuiltInMail::inboundUrl());
+                && str_contains($r->body(), BuiltInMail::inboundUrl())
+                // http://localhost is not public: pull mode through the KV namespace.
+                && str_contains($r->body(), '"name":"MAIL_QUEUE"') && str_contains($r->body(), 'kv-1')
+                && str_contains($r->body(), '"name":"ZONELY_PUSH","text":"0"');
         });
+        $this->assertSame('kv-1', $md->domain->zone->connection->fresh()->settings['mail_kv_namespace']);
         Http::assertSent(fn (Request $r) => $r->method() === 'POST' && str_ends_with($r->url(), '/email/routing/dns'));
         Http::assertSent(fn (Request $r) => $r->method() === 'PUT' && str_ends_with($r->url(), '/rules/catch_all')
             && $r['matchers'] === [['type' => 'all']] && $r['actions'] === [['type' => 'worker', 'value' => ['zonely-mail']]]);
@@ -156,5 +162,31 @@ class BuiltInMailTest extends TestCase
         $this->assertNotSame($old, BuiltInMail::inboundSecret());
 
         $this->actingAs($this->customer())->get(route('admin.mail-server'))->assertForbidden();
+    }
+
+    public function test_pull_mode_fetches_mail_stored_in_cloudflare_and_delivers_it(): void
+    {
+        $domain = $this->zonedDomain();
+        BuiltInMail::enableForDomain($domain, $this->admin());
+        app(DomainCapabilityService::class)->update($domain->refresh()->load('capabilities'), ['mail_enabled' => true, 'mailbox_enabled' => true], [], $this->admin());
+        [$mailbox] = app(MailboxService::class)->create($this->customer(), $domain->refresh(), 'inbox');
+        $domain->zone->connection->update(['settings' => ['mail_kv_namespace' => 'kv-1']]);
+
+        config(['services.cloudflare.driver' => 'cloudflare']);
+        $raw = "From: Sender <sender@outside.example>\r\nTo: inbox@mailzone.test\r\nSubject: Pulled from Cloudflare\r\nMessage-ID: <p1@outside.example>\r\n\r\nHello from KV.\r\n";
+        $base = self::API.'/accounts/acc1/storage/kv/namespaces/kv-1';
+        Http::fake([
+            $base.'/keys*' => Http::response($this->ok([['name' => 'msg:1:a', 'metadata' => ['to' => 'inbox@mailzone.test']]])),
+            $base.'/values/*' => fn (Request $r) => $r->method() === 'DELETE' ? Http::response($this->ok()) : Http::response($raw, 200, ['Content-Type' => 'application/octet-stream']),
+        ]);
+
+        $this->assertSame(1, BuiltInMail::pull());
+        $this->assertTrue(\App\Models\MailMessage::where('mailbox_id', $mailbox->id)->where('subject', 'Pulled from Cloudflare')->exists());
+        Http::assertSent(fn (Request $r) => $r->method() === 'DELETE' && str_contains($r->url(), '/values/msg%3A1%3Aa'));
+        $this->assertSame('pull', BuiltInMail::deliveryMode());
+
+        BuiltInMail::saveSettings(['public_url' => 'https://mail.example.com']);
+        $this->assertSame('push', BuiltInMail::deliveryMode());
+        $this->assertStringStartsWith('https://mail.example.com/api/v1/inbound/raw/', BuiltInMail::inboundUrl());
     }
 }

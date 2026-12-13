@@ -56,12 +56,37 @@ class MailRoutingService
             $script = (string) file_get_contents(base_path('deploy/cloudflare-email-worker.js'));
             $url = BuiltInMail::inboundUrl();
             $secret = BuiltInMail::inboundSecret();
-            $fingerprint = hash('sha256', $worker.'|'.$url.'|'.$secret.'|'.hash('sha256', $script));
+            $push = BuiltInMail::isPublicUrl($url);
+
+            // Pull mode store: a Workers KV namespace the Worker writes mail into and this app reads.
+            $ns = $connection->settings['mail_kv_namespace'] ?? null;
+            if (! $ns) {
+                try {
+                    $ns = $client->ensureKvNamespace($connection->account_id, BuiltInMail::KV_TITLE);
+                    $this->remember($connection, ['mail_kv_namespace' => $ns, 'mail_kv_error' => null]);
+                } catch (ProviderException $e) {
+                    if ($e->retryable) {
+                        throw $e;
+                    }
+                    $this->remember($connection, ['mail_kv_error' => $e->safeMessage]);
+                    if (! $push) {
+                        return $this->fail($mailDomain, 'This site is not reachable from the internet ('.$url.'), so mail must be stored in Cloudflare Workers KV, but Cloudflare refused: add the permission Account → Workers KV Storage → Edit to the API token, or set the public https address on the Mail server page. Then run setup again.');
+                    }
+                    $ns = null;
+                }
+            }
+
+            $fingerprint = hash('sha256', $worker.'|'.$url.'|'.$secret.'|'.($push ? 1 : 0).'|'.$ns.'|'.hash('sha256', $script));
             if (($connection->settings['mail_worker_fingerprint'] ?? null) !== $fingerprint) {
-                $client->uploadWorker($connection->account_id, $worker, $script, [
+                $bindings = [
                     ['type' => 'plain_text', 'name' => 'ZONELY_URL', 'text' => $url],
+                    ['type' => 'plain_text', 'name' => 'ZONELY_PUSH', 'text' => $push ? '1' : '0'],
                     ['type' => 'secret_text', 'name' => 'ZONELY_SECRET', 'text' => $secret],
-                ]);
+                ];
+                if ($ns) {
+                    $bindings[] = ['type' => 'kv_namespace', 'name' => 'MAIL_QUEUE', 'namespace_id' => $ns];
+                }
+                $client->uploadWorker($connection->account_id, $worker, $script, $bindings);
                 $this->rememberWorker($connection, $fingerprint);
                 $this->audit->log('mail.worker_deployed', $connection, ['worker' => $worker]);
             }
@@ -100,6 +125,11 @@ class MailRoutingService
         $this->audit->log('mail_domain.routing_failed', $mailDomain, ['reason' => $reason]);
 
         return $mailDomain;
+    }
+
+    private function remember(CloudflareConnection $connection, array $values): void
+    {
+        $connection->update(['settings' => array_merge((array) $connection->refresh()->settings, $values)]);
     }
 
     private function rememberWorker(CloudflareConnection $connection, string $fingerprint): void

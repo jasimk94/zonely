@@ -15,7 +15,9 @@ use Illuminate\Support\Str;
  * The built-in mail server (Admin → Mail server). It is the only mail system: every email account
  * lives in this application and is read through the built-in webmail.
  *
- *  - Incoming: Cloudflare Email Routing (catch-all) → Cloudflare Worker → signed webhook → inbox.
+ *  - Incoming: Cloudflare Email Routing (catch-all) → Cloudflare Worker → inbox, either pushed to a
+ *    signed webhook (public https site) or stored in Workers KV and pulled by this app (any site,
+ *    including a local PC).
  *    Turning on Mail for a domain sets all of this up automatically through the Cloudflare API.
  *  - Outgoing: the admin SMTP server (Admin → SMTP server).
  */
@@ -80,9 +82,96 @@ class BuiltInMail
         return (string) self::profile()->credentials['inbound_secret'];
     }
 
+    public const KV_TITLE = 'zonely-mail-queue';
+
+    /**
+     * Address the Worker posts mail to. The admin can set the public site address on the Mail server
+     * page (useful when APP_URL is localhost); otherwise APP_URL is used.
+     */
     public static function inboundUrl(): string
     {
-        return route('api.v1.inbound.raw', self::profile());
+        $url = route('api.v1.inbound.raw', self::profile());
+        $public = rtrim((string) (self::settings()['public_url'] ?? ''), '/');
+        if ($public !== '') {
+            $path = (string) parse_url($url, PHP_URL_PATH);
+            $url = $public.$path;
+        }
+
+        return $url;
+    }
+
+    /** True when Cloudflare can reach this address over the internet (https and not a private host). */
+    public static function isPublicUrl(string $url): bool
+    {
+        $host = strtolower((string) parse_url($url, PHP_URL_HOST));
+        if (! str_starts_with($url, 'https://') || $host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.test') || ! str_contains($host, '.')) {
+            return false;
+        }
+        if (filter_var($host, FILTER_VALIDATE_IP)) {
+            return (bool) filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE);
+        }
+
+        return true;
+    }
+
+    /** push (Worker posts to the site) or pull (Worker stores in Cloudflare, the app fetches). */
+    public static function deliveryMode(): string
+    {
+        return self::isPublicUrl(self::inboundUrl()) ? 'push' : 'pull';
+    }
+
+    /**
+     * Pull mode: fetch messages the Worker stored in Workers KV and deliver them to the inboxes.
+     * Also runs in push mode, to pick up anything stored while the site was unreachable.
+     * Returns the number of messages delivered.
+     */
+    public static function pull(int $max = 200): int
+    {
+        if (config('services.cloudflare.driver') === 'fake') {
+            return 0;
+        }
+        $delivered = 0;
+        $raw = app(RawInboundMail::class);
+        $profile = self::profile();
+        $seen = [];
+        foreach (\App\Models\CloudflareConnection::where('status', '!=', 'disabled')->get() as $connection) {
+            $ns = $connection->settings['mail_kv_namespace'] ?? null;
+            if (! $ns || ! $connection->account_id || isset($seen[$connection->account_id.$ns])) {
+                continue;
+            }
+            $seen[$connection->account_id.$ns] = true;
+            $client = new \App\Services\Cloudflare\CloudflareClient($connection->api_token, $connection->account_id);
+            try {
+                foreach ($client->listKvKeys($connection->account_id, $ns, 'msg:', 100) as $key) {
+                    if ($delivered >= $max) {
+                        break 2;
+                    }
+                    $body = $client->getKvValue($connection->account_id, $ns, $key['name']);
+                    if ($body !== null && $body !== '') {
+                        $to = array_filter([(string) ($key['metadata']['to'] ?? '')]);
+                        $raw->deliver($body, $to, $profile);
+                        $delivered++;
+                    }
+                    $client->deleteKvValue($connection->account_id, $ns, $key['name']);
+                }
+                if ($connection->settings['mail_pull_error'] ?? null) {
+                    $connection->update(['settings' => array_merge((array) $connection->settings, ['mail_pull_error' => null])]);
+                }
+            } catch (\App\Exceptions\ProviderException $e) {
+                $connection->update(['settings' => array_merge((array) $connection->settings, ['mail_pull_error' => $e->safeMessage])]);
+            }
+        }
+        \Illuminate\Support\Facades\Cache::put('mail:last_pull', now()->timestamp, 86400);
+
+        return $delivered;
+    }
+
+    /** Pull now, at most once every 20 seconds (used when a mailbox is opened). */
+    public static function pullSoon(): void
+    {
+        if (config('services.cloudflare.driver') !== 'fake' && \Illuminate\Support\Facades\Cache::add('mail:pull-throttle', 1, 20)) {
+            rescue(fn () => self::pull(50), null, true);
+        }
     }
 
     /**

@@ -120,8 +120,8 @@ class CloudflareDomainManagementTest extends TestCase
         $this->assertSame('ok', $labels['Cloudflare zone']);
         $this->assertArrayHasKey('Nameservers', $labels->all());
         $this->assertSame('ok', $labels['Mail']);
-        $this->assertSame('fail', $labels['Inbound address'], 'http://localhost cannot be reached by Cloudflare');
-        $this->actingAs($this->admin())->get(route('admin.domains.show', $domain))->assertSee('Last test')->assertSee('Inbound address');
+        $this->assertSame('info', $labels['Inbound delivery'], 'test mode: simulated');
+        $this->actingAs($this->admin())->get(route('admin.domains.show', $domain))->assertSee('Last test')->assertSee('Inbound delivery');
     }
 
     public function test_jobs_run_directly_when_no_queue_worker_is_alive(): void

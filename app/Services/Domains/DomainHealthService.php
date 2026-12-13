@@ -132,10 +132,17 @@ class DomainHealthService
                 : ($mx ? 'MX points elsewhere ('.implode(', ', $mx).'): mail will not reach the built-in server.' : 'No MX record visible yet (normal right after setup, or while nameservers are pending).'));
 
             $url = BuiltInMail::inboundUrl();
-            $public = str_starts_with($url, 'https://') && ! preg_match('#^https?://(localhost|127\.|10\.|192\.168\.|[^/]*\.local)#', $url);
-            $checks[] = $this->check('Inbound address', $public ? 'ok' : 'fail', $public
-                ? 'Cloudflare delivers mail to '.$url.'.'
-                : 'APP_URL gives '.$url.', which Cloudflare cannot reach. Set APP_URL in .env to your public https address, then run “Run mail setup again”.');
+            $kv = $zone?->connection?->settings['mail_kv_namespace'] ?? null;
+            $kvError = $zone?->connection?->settings['mail_kv_error'] ?? null;
+            if (BuiltInMail::isPublicUrl($url)) {
+                $checks[] = $this->check('Inbound delivery', 'ok', 'Push: Cloudflare delivers mail straight to '.$url.($kv ? ' (stored in Cloudflare and fetched if the site is down).' : '.'));
+            } elseif ($testZone) {
+                $checks[] = $this->check('Inbound delivery', 'info', 'Test mode: incoming mail is simulated. In real mode, mail is stored in Cloudflare and fetched by this app every minute, so a public address is not required.');
+            } elseif ($kv) {
+                $checks[] = $this->check('Inbound delivery', 'ok', 'Pull: this site ('.parse_url($url, PHP_URL_HOST).') is not public, so Cloudflare stores each message and this app fetches it every minute and when a mailbox is opened.');
+            } else {
+                $checks[] = $this->check('Inbound delivery', 'fail', 'This site ('.$url.') cannot be reached by Cloudflare, and pull mode is not set up'.($kvError ? ': '.$kvError : '').'. Fix: add the API token permission Account → Workers KV Storage → Edit and click “Run mail setup again” (works on a local PC), or set your public https address on Admin → Mail server.');
+            }
         } else {
             $checks[] = $this->check('Mail', 'info', 'OFF. Turn it on in Settings to sell email accounts on this domain.');
         }

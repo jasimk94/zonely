@@ -52,6 +52,9 @@ class WebmailController extends Controller
 
     public function folder(Request $request, string $folder): View
     {
+        if ($folder === 'inbox') {
+            \App\Services\Mail\BuiltInMail::pullSoon(); // new mail stored in Cloudflare (pull mode)
+        }
         abort_unless(isset(self::VIEWS[$folder]), 404);
 
         return $this->listing($request, $folder, self::VIEWS[$folder]);

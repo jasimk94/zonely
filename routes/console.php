@@ -134,5 +134,11 @@ Artisan::command('cloudflare:sync', function () {
 })->purpose('Sync Cloudflare zones, list new ones as domains and finish any pending mail setup');
 Schedule::command('cloudflare:sync')->everyFifteenMinutes()->withoutOverlapping();
 
+// Pull mode: fetch mail the Cloudflare Worker stored in Workers KV (works without a public URL).
+Artisan::command('mail:pull', function () {
+    $this->info('Delivered '.\App\Services\Mail\BuiltInMail::pull().' message(s) from Cloudflare.');
+})->purpose('Fetch incoming mail stored by the Cloudflare mail Worker');
+Schedule::command('mail:pull')->everyMinute()->withoutOverlapping(5);
+
 // Heartbeat: lets the admin panel tell whether the cron job runs (see App\Support\Background).
 Schedule::call(fn () => Cache::put('heartbeat:scheduler', now()->timestamp, 86400))->everyMinute()->name('heartbeat');

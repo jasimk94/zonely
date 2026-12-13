@@ -9,7 +9,7 @@
 @endphp
 <div class="mb-6 grid gap-4 sm:grid-cols-3">
     <x-stat label="Mail domains" :value="$mailDomains->count()" :hint="$active.' receiving mail'.($failed ? ', '.$failed.' need attention' : '')" />
-    <x-stat label="Incoming mail" value="Cloudflare Email Routing" :hint="$cloudflareFake ? 'Test mode: no Cloudflare calls are made.' : 'Worker: '.$workerName" />
+    <x-stat label="Incoming mail" :value="$cloudflareFake ? 'Test mode' : ($deliveryMode === 'push' ? 'Push to this site' : 'Pull from Cloudflare')" :hint="$cloudflareFake ? 'No Cloudflare calls are made.' : ($deliveryMode === 'push' ? 'Worker '.$workerName.' posts each message here.' : 'Worker '.$workerName.' stores mail in Cloudflare; this app fetches it every minute.')" />
     <x-stat label="Outgoing mail" :value="$smtpReady ? 'SMTP server' : 'Not set up'" :hint="$smtpReady ? 'Webmail sends through Admin → SMTP server.' : 'Set up Admin → SMTP server so accounts can send to outside addresses.'" />
 </div>
 
@@ -40,6 +40,23 @@
                         <td data-label="Last check" class="text-xs text-slate-500">{{ $md->routing_checked_at?->diffForHumans() ?? '—' }}</td>
                         <td class="text-right"><form method="POST" action="{{ route('admin.mail-server.setup') }}">@csrf<input type="hidden" name="mail_domain_id" value="{{ $md->id }}"><button class="btn-ghost btn-sm">Run setup again</button></form></td>
                     </tr>
+                    <tr class="bg-slate-50/60">
+                        <td colspan="5" class="text-xs text-slate-600">
+                            <span class="font-medium text-slate-700">Set automatically in Cloudflare for {{ $md->domain?->name }}:</span>
+                            Email Routing ON · catch-all <span class="font-mono">*@{{ $md->domain?->name }}</span> → Worker <span class="font-mono">{{ $workerName }}</span>
+                            @if (! empty($dnsByDomain[$md->id]))
+                                <div class="mt-2 overflow-x-auto"><table class="min-w-full text-left font-mono text-[11px]">
+                                    <thead class="text-slate-500"><tr><th class="pr-4">Type</th><th class="pr-4">Name</th><th class="pr-4">Priority</th><th>Value</th></tr></thead>
+                                    <tbody>@foreach ($dnsByDomain[$md->id] as $r)<tr><td class="pr-4">{{ $r['type'] }}</td><td class="pr-4">{{ $r['name'] ?? '@' }}</td><td class="pr-4">{{ $r['priority'] ?? '' }}</td><td class="break-all">{{ $r['content'] }}</td></tr>@endforeach</tbody>
+                                </table></div>
+                                <p class="mt-1 text-slate-500">Values read live from Cloudflare. Cloudflare adds and locks these records; you do not need to enter them.</p>
+                            @elseif ($md->domain?->zone && ! $cloudflareFake && ! str_starts_with((string) $md->domain->zone->zone_id, 'local-'))
+                                · MX and SPF records are added by Cloudflare when Email Routing is turned on (values appear here once Cloudflare reports them).
+                            @else
+                                · test mode: records are simulated.
+                            @endif
+                        </td>
+                    </tr>
                 @empty
                     <tr><td colspan="5"><x-empty title="No domains with mail yet" text="Open a domain under Domains and turn on its Mail switch." /></td></tr>
                 @endforelse
@@ -56,6 +73,11 @@
                         <label class="label" for="storage_mb">Storage per email account (MB)</label>
                         <input id="storage_mb" name="storage_mb" type="number" min="50" max="102400" value="{{ old('storage_mb', $storageMb) }}" class="input" required>
                         <p class="mt-1 text-xs text-slate-500">Applies to new accounts.</p>
+                    </div>
+                    <div class="sm:col-span-2">
+                        <label class="label" for="public_url">Public site address (optional)</label>
+                        <input id="public_url" name="public_url" type="url" value="{{ old('public_url', $publicUrl ?: ($suggestedUrl ?? '')) }}" class="input font-mono" placeholder="https://your-site.com">
+                        <p class="mt-1 text-xs text-slate-500">Leave empty to use APP_URL. When the site is reachable over https, Cloudflare pushes mail straight here. When it is not (a local PC), mail is stored in Cloudflare and pulled by this app instead, so it still works.@if ($suggestedUrl) Suggested from the address you are using now.@endif</p>
                     </div>
                     <div>
                         <label class="label" for="worker_name">Cloudflare Worker name</label>
@@ -94,12 +116,22 @@
                 <li>Open a domain and turn on <strong>Mail</strong>. The app deploys its Worker, turns on Email Routing and sends every address of that domain to this server.</li>
                 <li>Customers buy email accounts on that domain. Mail arrives in the built-in webmail.</li>
             </ol>
-            <p class="text-xs text-slate-500">The Cloudflare API token needs these permissions: Zone · Zone Read, Zone · DNS Edit, Zone · Email Routing Rules Edit, Zone · Zone Settings Edit and Account · Workers Scripts Edit.</p>
+            <p class="text-xs text-slate-500">The Cloudflare API token needs these permissions: Zone · Zone Edit, Zone · DNS Edit, Zone · Email Routing Rules Edit, Zone · Zone Settings Edit, Account · Workers Scripts Edit and Account · Workers KV Storage Edit (for pull mode).</p>
         </div>
 
         <div class="card card-body space-y-3 text-sm">
-            <h2 class="card-title">Inbound address</h2>
-            <p class="text-xs text-slate-500">The Worker posts each message here, signed with a secret that never leaves the server.</p>
+            <h2 class="card-title">Incoming delivery</h2>
+            @if ($cloudflareFake)
+                <p class="text-xs text-slate-500">Test mode: incoming mail is simulated.</p>
+            @elseif ($deliveryMode === 'push')
+                <p class="text-xs text-emerald-700">Push: the Worker posts each message to this address, signed with a secret that never leaves the server. If the site does not answer, the message is kept in Cloudflare and fetched later.</p>
+            @else
+                <p class="text-xs text-sky-800">Pull: this address is not reachable from the internet, so the Worker stores each message in Cloudflare (Workers KV) and this app fetches it every minute and whenever a mailbox is opened. Last fetch: {{ $lastPull ? \Illuminate\Support\Carbon::createFromTimestamp($lastPull)->diffForHumans() : 'not yet' }}.</p>
+            @endif
+            @foreach ($connections as $c)
+                @if ($c->settings['mail_kv_error'] ?? null)<p class="rounded bg-rose-50 px-2 py-1 text-xs text-rose-700">{{ $c->name }}: {{ $c->settings['mail_kv_error'] }}</p>@endif
+                @if ($c->settings['mail_pull_error'] ?? null)<p class="rounded bg-rose-50 px-2 py-1 text-xs text-rose-700">{{ $c->name }} (fetching mail): {{ $c->settings['mail_pull_error'] }}</p>@endif
+            @endforeach
             <p class="break-all rounded bg-slate-50 px-3 py-2 font-mono text-xs">{{ $inboundUrl }}</p>
             <form method="POST" action="{{ route('admin.mail-server.secret') }}" onsubmit="return confirm('Create a new signing secret? The Worker is updated automatically.')">@csrf<button class="btn-secondary btn-sm w-full">Create new signing secret</button></form>
         </div>
