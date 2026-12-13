@@ -34,11 +34,11 @@ Each domain has **two independent admin switches**: Subdomain ON/OFF and Mail ON
 
 ### Key modules
 
-- **Domains & capabilities** (`Services/Domains`): inventory, ownership verification (TXT `_zonely-verify`), switches, bulk preview/confirm, and the policy for **switching a service OFF**: `keep_active`, `read_only`, `suspend`, or `migrate` (subdomains only). Existing resources are never silently deleted.
+- **Domains & capabilities** (`Services/Domains`): inventory, ownership verification (TXT `_zonely-verify`), switches, bulk preview/confirm (plus bulk pause/resume of customers, customer domains and email accounts under People), and the policy for **switching a service OFF**: `keep_active`, `read_only`, `suspend`, or `migrate` (subdomains only). Existing resources are never silently deleted.
 - **Subdomains** (`Services/Subdomains`): label validation, reserved labels, per-plan and per-domain quotas, target validation (private/reserved/TEST-NET ranges rejected), idempotency keys, async DNS provisioning with retry, customer DNS records when the plan allows.
 - **Cloudflare / DNS** (`Services/Cloudflare`, `Services/Dns`): scoped **API tokens only** (never the global key), stored with Laravel's `encrypted` cast and never serialised. Changing DNS records does **not** change registrar-level nameservers; the nameserver screen only shows the expected values and a status. A registrar integration is behind `RegistrarInterface` (`NullRegistrar` by default).
 - **Mail** (`Services/MailProviders`, `Services/Mail`, `Services/TemporaryMail`): `MailProviderInterface` with `LocalInboundProvider` (temp mail via signed webhook) and `HttpApiMailProvider` (generic REST mail backend). MX/SPF/DKIM/DMARC values come **only** from the configured provider profile; none are invented.
-- **Billing** (`Services/Plans`, `Subscriptions`, `Payments`, `Invoices`): server-side entitlements, Free / Monthly / Yearly plans, coupons, tax, bKash tokenized checkout with server-to-server verification, idempotent callbacks, sequential immutable invoices + credit notes, PDF via dompdf. Money uses integer cents (`App\Support\Money`), so `bcmath` is not required.
+- **Billing** (`Services/Plans`, `Subscriptions`, `Payments`, `Invoices`): server-side entitlements, Free / Monthly / Yearly plans, coupons, tax, bKash Tokenized Checkout or Checkout (popup) with server-to-server verification, idempotent callbacks, sequential immutable invoices + credit notes, PDF via dompdf. Money uses integer cents (`App\Support\Money`), so `bcmath` is not required.
 - **Branding** (`Services/Branding`, `ResolveBranding` middleware): one site-wide brand from Admin → Branding. There are no reseller accounts.
 - **Support, abuse, notifications**: tickets, abuse reports, templated mail + in-app notifications.
 
@@ -100,7 +100,7 @@ The bKash base URL and credentials come from configuration only; nothing is hard
 2. Check out a paid plan, then pay on the bKash page with a sandbox wallet (e.g. `01929918378`), OTP `123456` and PIN `12121`.
 3. The success, cancel and refund flows were verified end to end against the sandbox.
 
-If the server sits behind an outbound allowlist, it needs `tokenized.sandbox.bka.sh` (API). The customer's browser also loads `sandbox.payment.bkash.com` and `tc-customer-validation.sbpgw-tc.pay.bka.sh`. In production, use the live base URL and hosts from your bKash merchant onboarding.
+If the server sits behind an outbound allowlist, it needs `tokenized.sandbox.bka.sh` (Tokenized API) or `checkout.sandbox.bka.sh` (Checkout API); the Checkout popup also loads `scripts.sandbox.bka.sh` and jQuery from `code.jquery.com` in the customer's browser. The customer's browser also loads `sandbox.payment.bkash.com` and `tc-customer-validation.sbpgw-tc.pay.bka.sh`. In production, use the live base URL and hosts from your bKash merchant onboarding.
 
 The test suite always uses the fake driver (`phpunit.xml`), so it never calls bKash.
 
@@ -163,7 +163,7 @@ These are the defaults this build assumes. Each can be changed without code chan
 2. **Launch switches**: every domain starts with **both services OFF**. Admins turn on what each domain should sell. The demo seed shows all four combinations.
 3. **Mail scope**: **both**. Temporary receive-only inboxes work out of the box with `LocalInboundProvider`. Full mailboxes need a provider profile (`HttpApiMailProvider`) pointing at a real backend.
 4. **Mail backend**: **not chosen yet**. The REST provider is generic. Pick a hosted provider or a self-hosted stack (e.g. Postfix/Dovecot with an admin API), then enter its MX/SPF/DKIM/DMARC values in the provider profile. No defaults are invented.
-5. **Cloudflare ownership**: **one platform account** (or several platform connections) using scoped API tokens with `Zone:Zone:Read`, `Zone:DNS:Edit`, `Zone:Email Routing Rules:Edit`, `Zone:Zone Settings:Edit` and `Account:Workers Scripts:Edit`. Connecting a token lists every zone as a domain automatically (Admin → Cloudflare), and an hourly sync picks up new zones.
+5. **Cloudflare ownership**: **one platform account** (or several platform connections) using scoped API tokens with `Zone:Zone:Edit` (to add/delete domains from the admin panel; `Read` otherwise), `Zone:DNS:Edit`, `Zone:Email Routing Rules:Edit`, `Zone:Zone Settings:Edit` and `Account:Workers Scripts:Edit`. Connecting a token lists every zone as a domain automatically (Admin → Cloudflare), a sync every 15 minutes picks up new zones, and domains can be added to, tested in and deleted from Cloudflare directly in the admin panel (typed confirmation; customer resources are suspended, never erased).
 6. **Registrar API**: **not required** for v1. Nameserver delegation is manual and the UI only shows the expected nameservers and a status. `RegistrarInterface` is the extension point.
 7. **Plans** (seeded, editable in Admin → Plans):
 
@@ -177,7 +177,7 @@ These are the defaults this build assumes. Each can be changed without code chan
    | API access | – | ✓ | ✓ |
 
 8. **Scale assumptions**: up to roughly 10k customers, 100k subdomains, a few thousand mailboxes and about 100k inbound temp messages a day on one app server, one Postgres and one Redis. Heavy paths are queued and indexed. Temp messages have a hard 24 h retention cap.
-9. **bKash**: integrated against the **tokenized checkout** API (create → execute → query) and tested with the fake gateway. Switch `BKASH_DRIVER=bkash` once merchant credentials are issued, and test in sandbox before going live.
+9. **bKash**: both bKash products are supported, chosen in Admin → bKash payment API: **Tokenized Checkout** (redirect to bKash) and **Checkout (popup)** (bKash `checkout.js` on our page). Both use create → execute → query with server-to-server verification, and tested with the fake gateway. Switch `BKASH_DRIVER=bkash` once merchant credentials are issued, and test in sandbox before going live.
 10. **No resellers**: there is a single platform brand and no reseller or white-label accounts.
 
 ---

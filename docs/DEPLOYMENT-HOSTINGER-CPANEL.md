@@ -432,17 +432,25 @@ Notes:
 1. Each parent domain you sell under must be added to **your Cloudflare account**, with its nameservers changed **at the registrar** to the two Cloudflare nameservers Cloudflare shows you. Wait until the zone is **Active**.
 2. Create an API token: Cloudflare → **My Profile → API Tokens → Create Token** → **Custom token**.
    - Permissions:
-     - **Zone → Zone → Read**
+     - **Zone → Zone → Edit** (Read is enough if you will never add or delete domains from the admin panel)
      - **Zone → DNS → Edit**
      - **Zone → Email Routing Rules → Edit** (for automatic mail setup)
      - **Zone → Zone Settings → Edit** (to turn Email Routing on)
      - **Account → Workers Scripts → Edit** (to deploy the mail Worker)
    - Account resources: **Include → your account**.
-   - Zone resources: **Include → Specific zone(s)** (your parent domains), or **All zones from an account**.
+   - Zone resources: **Include → All zones from an account** (needed to add new domains from the admin panel), or **Specific zone(s)**.
    - (Optional) **Client IP Address Filtering**: your server's outgoing IP.
 3. Copy the token. It is shown only once.
 4. Admin → **Cloudflare** → paste the token → **Connect**. The app checks the token and adds every zone as a domain under **Domains** (services stay OFF until you switch them on). New zones are picked up hourly, or click **Sync domains now**.
 5. Make sure `.env` has `CLOUDFLARE_DRIVER=cloudflare`, then run `php artisan optimize`.
+
+**Add, test and delete domains from the admin panel**
+
+- **Add a domain:** Admin → **Cloudflare** → *Add domain to Cloudflare* (or Admin → **Domains → Add domain** and pick *Create in Cloudflare*). The app creates the zone in your Cloudflare account and shows the **two nameservers** Cloudflare assigned. Set those at your registrar; the domain stays *pending* until Cloudflare sees them. Tick **Domain** and/or **Mail** and the DNS and mail routing are set up automatically once the zone is active.
+- **Test a domain:** open the domain → **Test domain**. It checks the Cloudflare zone, the nameservers (assigned versus live), the domain and mail services, Email Routing, the MX records and whether Cloudflare can reach your site to deliver mail.
+- **Delete a domain:** open the domain → *Delete domain* → type the domain name. Optionally tick *Also delete the zone from Cloudflare*. Customer names and email accounts under it are **suspended, not erased**.
+- **Delete a connection:** Admin → **Cloudflare** → *Delete* → type `DELETE`. Its domains stay in the panel, detached from Cloudflare, until you connect a token again.
+- **Auto-sync:** zones are synced every 15 minutes by the cron, and also when an admin opens the dashboard, Domains or Cloudflare page (at most every 5 minutes). If the cron is not running, a red banner in the admin panel shows the exact cron command to add.
 
 Every DNS change the app makes is shown in **Admin → DNS records & history**. Records are never deleted silently: removals are confirmed and logged.
 
@@ -451,11 +459,14 @@ Every DNS change the app makes is shown in **Admin → DNS records & history**. 
 ## G. bKash payments
 
 1. **Sandbox first.** Admin → **bKash payment API**:
+   - **bKash API product**: choose the product bKash enabled for your merchant account. The credentials differ per product.
+     - **Tokenized Checkout** (default): the customer is sent to the bKash payment page and returns automatically.
+     - **Checkout (popup)**: the bKash payment window opens on your site (bKash `checkout.js`).
    - Mode **Sandbox**; enter the sandbox app key, app secret, username and password (secrets are stored encrypted).
    - Switch **Use these credentials** ON → **Save** → **Test connection**.
    (Alternatively, the `BKASH_*` values in `.env` are used while the admin page is switched off.)
 2. Test a wallet top-up with the bKash sandbox test wallet details provided by bKash.
-3. **Live.** Once bKash approves your merchant account, switch the mode to **Live**, enter the live credentials, save and test. The live URL `https://tokenized.pay.bka.sh/v1.2.0-beta` is filled in; confirm the exact URL and version with bKash and change it under **Advanced** if needed.
+3. **Live.** Once bKash approves your merchant account, switch the mode to **Live**, enter the live credentials, save and test. The standard live URL for the chosen product is filled in (Tokenized: `https://tokenized.pay.bka.sh/v1.2.0-beta`; Checkout: `https://checkout.pay.bka.sh/v1.2.0-beta`); confirm the exact URL and version with bKash and change it under **Advanced** if needed.
 4. **Callback URL.** The app sends bKash `https://example.com/payments/callback/bkash` automatically. Your site must be reachable over HTTPS.
 5. If bKash asks for your server IP to be whitelisted, find it on hPanel's **Website → Dashboard → Hosting details**, or under **Server Information** in cPanel.
 

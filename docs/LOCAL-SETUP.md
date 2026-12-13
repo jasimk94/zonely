@@ -88,7 +88,8 @@ The demo customer has a Business plan, BDT 2,500 wallet balance, 3 domains and 2
   - `BKASH_BASE_URL: https://tokenized.sandbox.bka.sh/v1.2.0-beta`
   - `BKASH_APP_KEY`, `BKASH_APP_SECRET`, `BKASH_USERNAME` and `BKASH_PASSWORD`
 
-  Then restart.
+  Then restart. Easier: leave the file alone and enter the sandbox credentials in **Admin → bKash payment API**, where you can also choose the product (**Tokenized Checkout** or **Checkout (popup)**; for Checkout use base URL `https://checkout.sandbox.bka.sh/v1.2.0-beta`, filled in automatically on that page).
+- **Cloudflare (real):** set `CLOUDFLARE_DRIVER: cloudflare` in `docker-compose.yml`, restart, then connect a token in Admin → Cloudflare. From there you can add a domain to Cloudflare, see its nameservers, test it and delete it.
 
 ### A6. Daily commands
 
